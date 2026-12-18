@@ -1,3 +1,5 @@
+import type { Types } from 'mongoose';
+
 export type LeaveType =
   | 'Casual leave'
   | 'Medical leave'
@@ -5,7 +7,7 @@ export type LeaveType =
   | 'Unpaid leave';
 
 export type DurationType = 'Full Day' | 'First Half' | 'Second Half';
-export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
 export interface ILeaveRequest {
   _id?: string | undefined;
@@ -23,6 +25,9 @@ export interface ILeaveRequest {
   emergencyContact?: string | undefined;
   status: LeaveStatus;
   reviewerNote?: string | undefined;
+  reviewedBy?: Types.ObjectId | undefined;
+  reviewedAt?: Date | undefined;
+  balanceDeductedDays?: number | undefined;
   createdAt?: Date | undefined;
   updatedAt?: Date | undefined;
 }

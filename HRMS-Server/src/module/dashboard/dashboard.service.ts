@@ -1,145 +1,94 @@
-import mongoose from 'mongoose';
 import { Attendance } from '../attendance/attendance.model.js';
-import { taskService } from '../task/task.service.js';
+import { Task } from '../task/task.model.js';
+
+function formatDuration(minutes?: number) {
+  if (minutes === undefined || minutes === null) return null;
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+}
+
+function formatTimeFromMinutes(minutes: number) {
+  const hour = Math.floor(minutes / 60) % 24;
+  const minute = minutes % 60;
+  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
 
 export const dashboardService = {
-  /**
-   * Aggregate dynamic metrics for the Employee Dashboard
-   */
-  async getEmployeeDashboardMetrics(employeeEmail: string) {
-    // 1. Ensure tasks are seeded and get live counts
-    const tasks = await taskService.getEmployeeTasks(employeeEmail);
-    const activeTasksCount = tasks.filter((t) => !t.isCompleted).length;
-    const completedTasksCount = tasks.filter((t) => t.isCompleted).length;
-    const totalTasksCount = tasks.length;
-    const taskCompletionRate =
-      totalTasksCount > 0
-        ? Math.round((completedTasksCount / totalTasksCount) * 100)
-        : 82;
+  async getEmployeeDashboardMetrics(userId: string, employeeEmail: string) {
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    const monthKey = todayKey.slice(0, 7);
+    const [yearText, monthText] = monthKey.split('-');
+    const nextMonthKey = new Date(Date.UTC(Number(yearText), Number(monthText), 1))
+      .toISOString()
+      .slice(0, 7);
 
-    // 2. Fetch today's attendance record from MongoDB
-    const todayStr = '2026-10-22';
-    const query: any = { date: todayStr };
-    if (mongoose.isValidObjectId(employeeEmail)) {
-      query.$or = [{ employeeCode: employeeEmail }, { userId: employeeEmail }];
-    } else {
-      query.employeeCode = employeeEmail;
-    }
-    const todayAttendance = await Attendance.findOne(query);
+    const [todayAttendance, monthAttendance, tasks] = await Promise.all([
+      Attendance.findOne({ userId, date: todayKey }),
+      Attendance.find({
+        userId,
+        date: { $gte: `${monthKey}-01`, $lt: `${nextMonthKey}-01` }
+      }).sort({ date: -1 }),
+      Task.find({ employeeEmail })
+    ]);
 
-    const isCheckedIn = !!todayAttendance?.firstCheckIn;
-    const isCheckedOut = !!todayAttendance?.lastCheckOut;
-
-    // 3. Compute effective hours from punches
-    let effectiveHours = '5h 02m';
-    if (todayAttendance?.effectiveWorkedMinutes) {
-      const h = Math.floor(todayAttendance.effectiveWorkedMinutes / 60);
-      const m = todayAttendance.effectiveWorkedMinutes % 60;
-      effectiveHours = `${h}h ${m < 10 ? '0' : ''}${m}m`;
-    }
-
-    // 4. Team Attendance status
-    const teamSchedule = [
-      {
-        id: '1',
-        name: 'Ralph Edwards',
-        avatarLetter: 'A',
-        department: 'Design',
-        attendance: { mon: 'I', tue: 'I', wed: 'W', thu: 'I', fri: '-' },
-      },
-      {
-        id: '2',
-        name: 'Cameron Williamson',
-        avatarLetter: 'B',
-        department: 'Engineering',
-        attendance: { mon: 'W', tue: 'I', wed: 'I', thu: 'W', fri: '-' },
-      },
-      {
-        id: '3',
-        name: 'Devon Lane',
-        avatarLetter: 'C',
-        department: 'Operations',
-        attendance: { mon: 'I', tue: 'I', wed: 'L', thu: 'L', fri: '-' },
-      },
-      {
-        id: '4',
-        name: 'Kristin Watson',
-        avatarLetter: 'D',
-        department: 'People',
-        attendance: { mon: 'I', tue: 'W', wed: 'I', thu: 'A', fri: '-' },
-      },
-    ];
-
-    // 5. Working History Records
-    const workingHistory = [
-      {
-        date: '21 Oct',
-        arrival: '10:03 AM',
-        departure: '07:00 PM',
-        effectiveHours: '8:27 hrs',
-        targetDiff: '/ 9 hrs · Under 33m',
-        statusType: 'undertime',
-      },
-      {
-        date: '20 Oct',
-        arrival: '09:45 AM',
-        departure: '07:15 PM',
-        effectiveHours: '9:00 hrs',
-        targetDiff: '/ 9 hrs · On target',
-        statusType: 'ontarget',
-      },
-      {
-        date: '19 Oct',
-        arrival: '09:30 AM',
-        departure: '07:30 PM',
-        effectiveHours: '9:30 hrs',
-        targetDiff: '/ 9 hrs · Over 30m',
-        statusType: 'overtime',
-      },
-      {
-        date: '16 Oct',
-        arrival: '10:00 AM',
-        departure: '07:15 PM',
-        effectiveHours: '8:45 hrs',
-        targetDiff: '/ 9 hrs · Under 15m',
-        statusType: 'undertime',
-      },
-    ];
+    const checkInRecords = monthAttendance.filter((record) => record.firstCheckIn);
+    const completedTasks = tasks.filter((task) => task.isCompleted).length;
+    const targetMinutes = todayAttendance?.targetWorkMinutes || null;
+    const workedMinutes = todayAttendance?.effectiveWorkedMinutes;
+    const checkInMinutes = checkInRecords
+      .map((record) => record.firstCheckIn)
+      .filter((time): time is Date => time instanceof Date)
+      .map((time) => time.getHours() * 60 + time.getMinutes());
+    const checkOutMinutes = monthAttendance
+      .map((record) => record.lastCheckOut)
+      .filter((time): time is Date => time instanceof Date)
+      .map((time) => time.getHours() * 60 + time.getMinutes());
+    const average = (values: number[]) =>
+      values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
 
     return {
       today: {
-        percentageOfDay: isCheckedOut ? 100 : isCheckedIn ? 67 : 0,
-        timeLeft: isCheckedOut ? '0h 00min' : '3h 24min',
+        status: todayAttendance?.status || null,
+        isCheckedIn: Boolean(todayAttendance?.firstCheckIn),
+        isCheckedOut: Boolean(todayAttendance?.lastCheckOut),
         checkInTime: todayAttendance?.firstCheckIn
-          ? new Date(todayAttendance.firstCheckIn).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : '9:02 AM',
-        isCheckedIn,
-        isCheckedOut,
-        effectiveHours,
+          ? todayAttendance.firstCheckIn.toISOString()
+          : null,
+        effectiveWorkedMinutes: workedMinutes ?? null,
+        percentageOfTarget:
+          targetMinutes && workedMinutes !== undefined
+            ? Math.min(100, Math.round((workedMinutes / targetMinutes) * 100))
+            : null,
+        remainingTargetMinutes:
+          targetMinutes && workedMinutes !== undefined
+            ? Math.max(0, targetMinutes - workedMinutes)
+            : null
       },
-      shiftOverview: {
-        averageHours: '7h 17m',
-        averageCheckIn: '10:33 AM',
-        onTimeArrivalRate: '98.5%',
-        averageCheckOut: '07:12 PM',
-        peerRank: 'Better than 91.2% of peers.',
+      attendanceStats: {
+        recordedDays: monthAttendance.length,
+        lateDays: monthAttendance.filter((record) => record.status === 'late').length,
+        averageWorkedDuration: formatDuration(
+          monthAttendance.length
+            ? Math.round(
+                monthAttendance.reduce((sum, record) => sum + (record.effectiveWorkedMinutes || 0), 0) /
+                  monthAttendance.length
+              )
+            : undefined
+        ),
+        averageCheckIn: average(checkInMinutes) === null ? null : formatTimeFromMinutes(average(checkInMinutes)!),
+        averageCheckOut: average(checkOutMinutes) === null ? null : formatTimeFromMinutes(average(checkOutMinutes)!)
       },
       taskStats: {
-        completedHours: 1434,
-        targetHours: 1500,
-        activeTasksCount,
-        completedTasksCount,
-        totalTasksCount,
-        completionRate: `${taskCompletionRate}%`,
-        completionText: `You've completed ${taskCompletionRate}% task on time.`,
-      },
-      teamSchedule,
-      workingHistory,
+        activeTasksCount: tasks.length - completedTasks,
+        completedTasksCount: completedTasks,
+        totalTasksCount: tasks.length,
+        completionRate: tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0
+      }
     };
-  },
+  }
 };
 
 export default dashboardService;

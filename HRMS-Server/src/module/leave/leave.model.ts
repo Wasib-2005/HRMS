@@ -26,10 +26,13 @@ const leaveRequestSchema = new Schema<ILeaveRequest>(
     emergencyContact: { type: String },
     status: {
       type: String,
-      enum: ['PENDING', 'APPROVED', 'REJECTED'],
+      enum: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'],
       default: 'PENDING',
     },
     reviewerNote: { type: String },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    reviewedAt: { type: Date },
+    balanceDeductedDays: { type: Number },
   },
   {
     timestamps: true,

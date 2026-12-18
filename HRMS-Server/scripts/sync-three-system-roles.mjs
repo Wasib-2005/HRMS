@@ -102,29 +102,6 @@ async function syncSystemRoles() {
     }
   }
 
-  console.log('--- Syncing user accounts to strictly 3 roles ---');
-  const userUpdates = [
-    { email: 'admin@hrms.com', name: 'System Admin', role: 'Admin' },
-    { email: 'hr@hrms.com', name: 'HR Manager', role: 'HR' },
-    { email: 'employee@hrms.com', name: 'John Staff', role: 'Employee' }
-  ];
-
-  for (const u of userUpdates) {
-    const rId = roleMap[u.role];
-    await db.collection('user').updateOne(
-      { email: u.email },
-      {
-        $set: {
-          name: u.name,
-          role: u.role,
-          roleName: u.role,
-          roleId: rId
-        }
-      }
-    );
-    console.log(`Synced user [${u.email}] -> role: ${u.role}, name: ${u.name}`);
-  }
-
   // Ensure any other users in DB have a valid role fallback
   await db.collection('user').updateMany(
     { role: { $nin: ['Admin', 'HR', 'Employee'] } },

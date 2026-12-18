@@ -1,7 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
+import { reportsService } from "@/services/reports.service";
+import reviewQueueService from "@/services/reviewQueue.service";
+import { attendanceService } from "@/services/attendance.service";
+import type { AttendanceDevice } from "@/types/attendance.types";
 import {
   LuUsers,
   LuCalendarCheck,
@@ -15,6 +20,63 @@ import {
 
 export default function HRDashboard() {
   const { user } = useAuth();
+  const [totalEmployees, setTotalEmployees] = useState<number>(0);
+  const [presentToday, setPresentToday] = useState<number>(0);
+  const [pendingReviews, setPendingReviews] = useState<number>(0);
+  const [devices, setDevices] = useState<AttendanceDevice[]>([]);
+  const [dashboardError, setDashboardError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadDashboard = async () => {
+      const [reports, reviews, deviceList, roster] = await Promise.allSettled([
+        reportsService.getSummary(),
+        reviewQueueService.getAll(),
+        attendanceService.getDevices(),
+        attendanceService.getRoster(),
+      ]);
+      if (!active) return;
+
+      const errors: string[] = [];
+      if (reports.status === "fulfilled" && reports.value.data) {
+        setTotalEmployees(reports.value.data.headcount.totalEmployees);
+      } else if (reports.status === "rejected") {
+        errors.push(reports.reason instanceof Error ? reports.reason.message : "Unable to load workforce summary.");
+      }
+
+      if (reviews.status === "fulfilled") {
+        setPendingReviews(Array.isArray(reviews.value.data) ? reviews.value.data.length : 0);
+      } else {
+        errors.push(reviews.reason instanceof Error ? reviews.reason.message : "Unable to load pending reviews.");
+      }
+
+      if (deviceList.status === "fulfilled") {
+        setDevices(Array.isArray(deviceList.value.data) ? deviceList.value.data : []);
+      } else {
+        errors.push(deviceList.reason instanceof Error ? deviceList.reason.message : "Unable to load attendance devices.");
+      }
+
+      if (roster.status === "fulfilled") {
+        setPresentToday(
+          (roster.value.data || []).filter((item) => Boolean(item.checkIn) && item.status !== "on_leave").length
+        );
+      } else {
+        errors.push(roster.reason instanceof Error ? roster.reason.message : "Unable to load attendance roster.");
+      }
+      setDashboardError(errors.join(" "));
+      setIsLoading(false);
+    };
+    void loadDashboard();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentMonthLabel = new Date().toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -30,9 +92,15 @@ export default function HRDashboard() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto bg-sky-50 text-sky-700 border border-sky-200/80 rounded-xl px-3.5 py-1.5 text-xs font-semibold shadow-2xs">
-          <span>Logged in as: HR Manager</span>
+          <span>Logged in as: {user?.name || user?.email || "Authenticated user"}</span>
         </div>
       </div>
+
+      {dashboardError && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+          {dashboardError}
+        </p>
+      )}
 
       {/* HR Metrics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -45,7 +113,7 @@ export default function HRDashboard() {
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 Staff Members
               </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">24 Employees</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{isLoading ? "…" : `${totalEmployees} Employees`}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
               <LuUsers />
@@ -66,7 +134,7 @@ export default function HRDashboard() {
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 Attendance Today
               </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">21 Present</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{isLoading ? "…" : `${presentToday} Present`}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0084f4] flex items-center justify-center text-lg">
               <LuCalendarCheck />
@@ -79,7 +147,7 @@ export default function HRDashboard() {
         </Link>
 
         <Link
-          href="/time-off"
+          href="/review-queue"
           className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:border-[#0084f4] transition group"
         >
           <div className="flex items-center justify-between">
@@ -87,7 +155,7 @@ export default function HRDashboard() {
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                 Time Off Requests
               </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">3 Pending</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{isLoading ? "…" : `${pendingReviews} Pending`}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
               <LuCalendarX />
@@ -106,9 +174,9 @@ export default function HRDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Payroll Cycle
+                Current month
               </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">October 2026</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{currentMonthLabel}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
               <LuBadgeDollarSign />
@@ -164,29 +232,25 @@ export default function HRDashboard() {
           </div>
         </div>
 
-        {/* Attendance Terminal Status for HR */}
+        {/* Attendance Devices */}
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-4">
-          <h2 className="text-base font-bold text-slate-900">Attendance Device Gateways</h2>
+          <h2 className="text-base font-bold text-slate-900">Attendance Devices</h2>
           <div className="space-y-3">
-            <div className="p-3 rounded-xl border border-slate-100 bg-slate-50/70 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-slate-900">Main Entrance Turnstile</p>
-                <p className="text-[11px] text-slate-400">DEV-TERM-01 · Ground Floor Lobby</p>
+            {devices.length === 0 ? (
+              <p className="py-5 text-center text-xs text-slate-400">
+                {isLoading ? "Loading registered devices..." : "No attendance devices registered."}
+              </p>
+            ) : devices.map((device) => (
+              <div key={device.deviceId} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">{device.name}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{device.deviceId} · {device.location} · {device.protocol}</p>
+                </div>
+                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold capitalize text-slate-700">
+                  {device.status}
+                </span>
               </div>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
-                Online
-              </span>
-            </div>
-
-            <div className="p-3 rounded-xl border border-slate-100 bg-slate-50/70 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-slate-900">Cafeteria Break Scanner</p>
-                <p className="text-[11px] text-slate-400">DEV-TERM-02 · 2nd Floor Dining Area</p>
-              </div>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
-                Online
-              </span>
-            </div>
+            ))}
 
             <div className="pt-2 text-xs text-slate-500 flex items-center justify-between">
               <span>Sync Protocol: REST_WEBHOOK</span>

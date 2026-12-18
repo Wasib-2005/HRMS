@@ -127,7 +127,7 @@ export const createAssetController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const { assetName, description, serialNumber, status } = req.body
+    const { assetName, description, serialNumber, qty, status } = req.body
 
     console.log('Request Body:', req.body)
 
@@ -150,6 +150,7 @@ export const createAssetController = async (
       assetName,
       description,
       serialNumber,
+      qty,
       status,
       createdBy: userId
     })
@@ -173,7 +174,7 @@ export const updateAssetController = async (
     const userId = req.userId
     const username = req.username
     const assetId = req.params.id
-    const { assetName, description, serialNumber, status } = req.body
+    const { assetName, description, serialNumber, qty, status } = req.body
 
     if (!assetId) {
       return res.status(404).json({
@@ -187,6 +188,7 @@ export const updateAssetController = async (
     if (assetName !== undefined) updateData.assetName = assetName
     if (description !== undefined) updateData.description = description
     if (serialNumber !== undefined) updateData.serialNumber = serialNumber
+    if (qty !== undefined) updateData.qty = qty
     if (status !== undefined) updateData.status = status
 
     // Log the request details for audit purposes

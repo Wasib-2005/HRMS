@@ -2,10 +2,16 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { employeeService } from "@/services/employee.service";
+import apiClient from "@/services/api.client";
+import reviewQueueService from "@/services/reviewQueue.service";
 import { departmentService } from "@/services/department.service";
 import { shiftService } from "@/services/shift.service";
 import { roleService } from "@/services/role.service";
-import { EmployeeRecord, CreateEmployeeInput } from "@/types/employee.types";
+import {
+  EmployeeActivityData,
+  EmployeeRecord,
+  CreateEmployeeInput,
+} from "@/types/employee.types";
 import { DepartmentInterface } from "@/types/department.types";
 import { ShiftInterface } from "@/types/shift.types";
 import { RoleInterface } from "@/types/role.types";
@@ -37,6 +43,7 @@ export default function EmployeeTable() {
   const [shifts, setShifts] = useState<ShiftInterface[]>([]);
   const [roles, setRoles] = useState<RoleInterface[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,6 +56,105 @@ export default function EmployeeTable() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeRecord | null>(null);
+  const [activityEmployee, setActivityEmployee] = useState<EmployeeRecord | null>(null);
+  const [activityData, setActivityData] = useState<EmployeeActivityData | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
+  const [highlightedLeaveId, setHighlightedLeaveId] = useState<string | null>(null);
+  const [activityActionMessage, setActivityActionMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [cancellingLeaveId, setCancellingLeaveId] = useState<string | null>(null);
+
+  const loadActivityData = async (emp: EmployeeRecord) => {
+    setActivityError("");
+    setActivityLoading(true);
+    try {
+      const res = await apiClient.get<{ success: boolean; data: EmployeeActivityData }>(
+        `/employees/${emp._id}/activity`,
+      );
+      setActivityData(res.data);
+    } catch (error) {
+      setActivityError(
+        error instanceof Error ? error.message : "Failed to load employee activity.",
+      );
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  const openActivityModal = async (emp: EmployeeRecord) => {
+    setActivityEmployee(emp);
+    setActivityData(null);
+    setActivityActionMessage(null);
+    await loadActivityData(emp);
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const employeeId = params.get("employeeId");
+    if (!employeeId) return;
+
+    const leaveId = params.get("leaveId");
+    if (leaveId) setHighlightedLeaveId(leaveId);
+
+    let active = true;
+    employeeService
+      .getById(employeeId)
+      .then((response) => {
+        if (active && response.data) void openActivityModal(response.data);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Unable to load employee profile.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCancelApprovedLeave = async (
+    leave: EmployeeActivityData["leaves"][number],
+  ) => {
+    const employee = activityEmployee;
+    if (!employee) return;
+
+    if (leave.startDate <= new Date().toISOString().slice(0, 10)) {
+      setActivityActionMessage({
+        type: "error",
+        text: "Approved leave can only be cancelled before its start date.",
+      });
+      await loadActivityData(employee);
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Cancel the approved leave for ${employee.name} from ${leave.startDate} to ${leave.endDate}?`,
+      )
+    ) return;
+
+    setCancellingLeaveId(leave._id);
+    setActivityActionMessage(null);
+    try {
+      await reviewQueueService.process("leave", leave._id, "cancelled");
+      setActivityActionMessage({
+        type: "success",
+        text: "Approved leave cancelled and balance restored.",
+      });
+      await loadActivityData(employee);
+    } catch (error) {
+      setActivityActionMessage({
+        type: "error",
+        text: error instanceof Error ? error.message : "Failed to cancel approved leave.",
+      });
+    } finally {
+      setCancellingLeaveId(null);
+    }
+  };
 
   // Password visibility & credential success popup
   const [showPassword, setShowPassword] = useState(false);
@@ -95,18 +201,20 @@ export default function EmployeeTable() {
     }
   };
 
-  const loadEmployees = async () => {
+  const loadEmployees = async (searchOverride = searchQuery) => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await employeeService.getAll({
-        search: searchQuery || undefined,
+        search: searchOverride || undefined,
         role: selectedRole !== "all" ? selectedRole : undefined,
         status: selectedStatus !== "all" ? selectedStatus : undefined,
         dept_id: selectedDept !== "all" ? selectedDept : undefined,
       });
       setEmployees(res?.data || []);
-    } catch {
+    } catch (error) {
       setEmployees([]);
+      setLoadError(error instanceof Error ? error.message : "Unable to load employees.");
     } finally {
       setLoading(false);
     }
@@ -117,8 +225,23 @@ export default function EmployeeTable() {
   }, []);
 
   useEffect(() => {
-    loadEmployees();
+    const urlSearch = new URLSearchParams(window.location.search).get("search");
+    void loadEmployees(searchQuery || urlSearch || "");
   }, [selectedRole, selectedStatus, selectedDept]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlSearch = params.get("search");
+    if (!urlSearch) return;
+    setSearchQuery(urlSearch);
+    params.delete("search");
+    const remaining = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${remaining ? `?${remaining}` : ""}`,
+    );
+  }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,6 +467,14 @@ export default function EmployeeTable() {
       cell: (row) => (
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => openActivityModal(row)}
+            className="px-2 py-1 text-xs font-medium rounded-lg border border-sky-200 text-sky-600 hover:bg-sky-50 transition"
+            title="View employee profile and complete activity statistics"
+          >
+            Activity
+          </button>
+          <button
             onClick={() => openEditModal(row)}
             className="p-1.5 text-slate-500 hover:text-[#0084f4] hover:bg-sky-50 rounded-lg transition"
             title="Edit Employee"
@@ -387,7 +518,7 @@ export default function EmployeeTable() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={loadEmployees}
+            onClick={() => void loadEmployees()}
             className="p-2.5 text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition shadow-2xs"
             title="Refresh Table"
           >
@@ -467,6 +598,7 @@ export default function EmployeeTable() {
       </div>
 
       {/* Main Table */}
+      {loadError && <p role="alert" className="text-xs text-red-700">{loadError}</p>}
       <DataTable
         columns={columns}
         data={employees}
@@ -882,6 +1014,304 @@ export default function EmployeeTable() {
         confirmText="Deactivate"
         variant="danger"
       />
+      {activityEmployee && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-5xl rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Employee Profile & Activity —{" "}
+                {activityData?.employee.name || activityEmployee.name || activityEmployee.email}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActivityEmployee(null)}
+                className="px-3 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700"
+              >
+                Close
+              </button>
+            </div>
+
+            {activityActionMessage && (
+              <p
+                role={activityActionMessage.type === "error" ? "alert" : "status"}
+                className={`rounded-lg p-3 text-sm ${
+                  activityActionMessage.type === "success"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-rose-50 text-rose-700"
+                }`}
+              >
+                {activityActionMessage.text}
+              </p>
+            )}
+
+            {activityLoading ? (
+              <p className="text-sm text-slate-500">Loading employee profile and activity...</p>
+            ) : activityError ? (
+              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+                {activityError}
+              </p>
+            ) : activityData ? (
+              <div className="space-y-5 text-xs">
+                <section className="rounded-xl border border-slate-200 p-4">
+                  <h4 className="mb-3 font-semibold text-slate-900">Employee Profile</h4>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {[
+                      { label: "Name", value: activityData.employee.name },
+                      { label: "Email", value: activityData.employee.email },
+                      { label: "Employee ID", value: activityData.employee._id },
+                      { label: "Role", value: activityData.employee.role },
+                      {
+                        label: "Status",
+                        value: activityData.employee.status,
+                      },
+                      {
+                        label: "Department",
+                        value:
+                          activityData.employee.department?.name ||
+                          activityData.employee.department?.dept_id ||
+                          "Not assigned",
+                      },
+                      {
+                        label: "Shift",
+                        value: activityData.employee.shift?.shiftTitle || "Not assigned",
+                      },
+                      {
+                        label: "Shift Hours",
+                        value: activityData.employee.shift
+                          ? `${activityData.employee.shift.startAt || "—"} - ${activityData.employee.shift.endAt || "—"}`
+                          : "—",
+                      },
+                      {
+                        label: "Joined",
+                        value: activityData.employee.createdAt
+                          ? new Date(activityData.employee.createdAt).toLocaleDateString()
+                          : "—",
+                      },
+                      {
+                        label: "Last Updated",
+                        value: activityData.employee.updatedAt
+                          ? new Date(activityData.employee.updatedAt).toLocaleDateString()
+                          : "—",
+                      },
+                    ].map((field) => (
+                      <div key={field.label} className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase text-slate-400">
+                          {field.label}
+                        </p>
+                        <p className="mt-1 break-words font-medium text-slate-800">
+                          {field.value || "—"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  {!!activityData.employee.departmentHistory?.length && (
+                    <div className="mt-4 border-t border-slate-100 pt-3">
+                      <h5 className="mb-2 text-[10px] font-semibold uppercase text-slate-400">
+                        Department History
+                      </h5>
+                      <div className="flex flex-wrap gap-2">
+                        {activityData.employee.departmentHistory.map((assignment, index) => {
+                          const department =
+                            typeof assignment.department === "string"
+                              ? assignment.department
+                              : assignment.department?.name || assignment.dept_id || "Department";
+                          return (
+                            <span
+                              key={assignment._id || `${assignment.dept_id}-${index}`}
+                              className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] text-slate-600"
+                            >
+                              {department} · {assignment.status || "assigned"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section>
+                  <h4 className="mb-3 font-semibold text-slate-900">All-time Statistics</h4>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    {[
+                      {
+                        label: "Attendance Days",
+                        value: activityData.stats.attendance.totalDays,
+                        detail: `${activityData.stats.attendance.presentDays} present`,
+                      },
+                      {
+                        label: "Absences",
+                        value: activityData.stats.attendance.absentDays,
+                        detail: "All recorded absences",
+                      },
+                      {
+                        label: "Late / Half Day",
+                        value: `${activityData.stats.attendance.lateDays} / ${activityData.stats.attendance.halfDays}`,
+                        detail: "Days",
+                      },
+                      {
+                        label: "Under / On Target",
+                        value: `${activityData.stats.attendance.undertimeDays} / ${activityData.stats.attendance.onTargetDays}`,
+                        detail: "Days",
+                      },
+                      {
+                        label: "Overtime Days",
+                        value: activityData.stats.attendance.overtimeDays,
+                        detail: "All recorded overtime",
+                      },
+                      {
+                        label: "Hours Worked",
+                        value: (activityData.stats.attendance.totalWorkedMinutes / 60).toFixed(1),
+                        detail: "Recorded total",
+                      },
+                      {
+                        label: "Leave Requests",
+                        value: activityData.stats.leaves.totalRequests,
+                        detail: `${activityData.stats.leaves.approved} approved · ${activityData.stats.leaves.pending} pending`,
+                      },
+                      {
+                        label: "Requested Leave Days",
+                        value: activityData.stats.leaves.requestedDays,
+                        detail: "All leave requests",
+                      },
+                      {
+                        label: "Approved Leave Days",
+                        value: activityData.stats.leaves.approvedDays,
+                        detail: "Working days",
+                      },
+                      {
+                        label: "Leave Balance",
+                        value: activityData.stats.leaves.balance
+                          ? `${activityData.stats.leaves.balance.casualRemaining}/${activityData.stats.leaves.balance.casualTotal} casual`
+                          : "Not set",
+                        detail: activityData.stats.leaves.balance
+                          ? `${activityData.stats.leaves.balance.medicalRemaining}/${activityData.stats.leaves.balance.medicalTotal} medical · ${activityData.stats.leaves.balance.earnedRemaining}/${activityData.stats.leaves.balance.earnedTotal} earned`
+                          : "No balance record",
+                      },
+                      {
+                        label: "Tasks",
+                        value: activityData.stats.tasks.total,
+                        detail: `${activityData.stats.tasks.completed} complete · ${activityData.stats.tasks.open} open`,
+                      },
+                      {
+                        label: "Task Completion",
+                        value: `${activityData.stats.tasks.completionRate}%`,
+                        detail: "Completed tasks",
+                      },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      >
+                        <p className="text-[10px] font-semibold uppercase text-slate-500">
+                          {stat.label}
+                        </p>
+                        <p className="mt-1 text-lg font-bold text-slate-900">{stat.value}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">{stat.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <section>
+                    <h4 className="mb-2 font-semibold text-slate-900">
+                      Recent Attendance ({activityData.stats.attendance.totalDays} total)
+                    </h4>
+                    {activityData.attendance.length ? (
+                      <div className="space-y-1">
+                        {activityData.attendance.map((record) => (
+                          <div
+                            key={record._id}
+                            className="flex justify-between gap-3 rounded-lg bg-slate-50 p-2"
+                          >
+                            <span>{record.date}</span>
+                            <span className="capitalize text-right">
+                              {record.status.replaceAll("_", " ")} ·{" "}
+                              {((record.effectiveWorkedMinutes || 0) / 60).toFixed(1)} hrs
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-500">No attendance records.</p>
+                    )}
+                  </section>
+
+                  <section>
+                    <h4 className="mb-2 font-semibold text-slate-900">
+                      Recent & Upcoming Leave Requests (
+                      {activityData.stats.leaves.totalRequests} total)
+                    </h4>
+                    {activityData.leaves.length ? (
+                      <div className="space-y-1">
+                        {activityData.leaves.map((leave) => (
+                          <div
+                            key={leave._id}
+                            className={`flex justify-between gap-3 rounded-lg p-2 ${
+                              leave._id === highlightedLeaveId
+                                ? "border border-sky-300 bg-sky-50"
+                                : "bg-slate-50"
+                            }`}
+                          >
+                            <span>
+                              {leave.leaveType} · {leave.startDate} – {leave.endDate}
+                              <span className="block text-slate-500">{leave.reason}</span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="block font-semibold uppercase">{leave.status}</span>
+                              <span className="text-slate-500">
+                                {leave.workingDays} {leave.workingDays === 1 ? "day" : "days"}
+                              </span>
+                              {leave.status === "APPROVED" &&
+                                leave.startDate > new Date().toISOString().slice(0, 10) && (
+                                  <button
+                                    type="button"
+                                    disabled={cancellingLeaveId !== null}
+                                    onClick={() => void handleCancelApprovedLeave(leave)}
+                                    className="mt-1 block rounded-md border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                                  >
+                                    {cancellingLeaveId === leave._id
+                                      ? "Cancelling..."
+                                      : "Cancel leave"}
+                                  </button>
+                                )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-500">No leave requests.</p>
+                    )}
+                  </section>
+
+                  <section>
+                    <h4 className="mb-2 font-semibold text-red-600">
+                      Recent Absences ({activityData.stats.attendance.absentDays} total)
+                    </h4>
+                    {activityData.absences.length ? (
+                      <div className="space-y-1">
+                        {activityData.absences.map((absence) => (
+                          <div
+                            key={absence._id}
+                            className="flex justify-between rounded-lg bg-red-500/10 p-2 text-red-600"
+                          >
+                            <span>{absence.date}</span>
+                            <span>Absent</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-500">No absences recorded.</p>
+                    )}
+                  </section>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">Employee activity is unavailable.</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

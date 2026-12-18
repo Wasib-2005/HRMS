@@ -7,7 +7,7 @@ export interface IPunchLog {
   punchTime: string;
   punchType: PunchType;
   deviceId: string;
-  deviceName: string;
+  deviceName?: string;
   verifyMode: VerifyMode;
   note?: string;
 }
@@ -50,7 +50,7 @@ export interface AttendanceRecord {
 export interface AttendanceDevice {
   deviceId: string;
   name: string;
-  location: string;
+  location?: string;
   status: 'online' | 'offline' | 'inactive';
   protocol: string;
   lastHeartbeat?: string;

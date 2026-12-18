@@ -20,10 +20,6 @@ const roleSchema = new Schema<RoleInterface>(
     name: {
       type: String,
       required: [true, 'Role name is required'],
-      enum: {
-        values: SYSTEM_ROLES,
-        message: '{VALUE} is not a valid system role. Allowed roles are: Admin, HR, Employee'
-      },
       trim: true
     },
     description: {

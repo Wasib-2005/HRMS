@@ -7,8 +7,10 @@ export const payrollController = {
    */
   async getMyPayslips(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        (req.query.email as string) || (req as any).user?.email || 'employee@hrms.com';
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const payslips = await payrollService.getEmployeePayslips(email);
 
       res.status(200).json({
@@ -26,8 +28,10 @@ export const payrollController = {
    */
   async getPayslipByPeriod(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        (req.query.email as string) || (req as any).user?.email || 'employee@hrms.com';
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const periodKey = req.params.periodKey as string;
 
       if (!periodKey) {
@@ -59,8 +63,10 @@ export const payrollController = {
    */
   async submitInquiry(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        req.body.employeeEmail || (req as any).user?.email || 'employee@hrms.com';
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const { periodKey, category, message } = req.body;
 
       if (!periodKey || !category || !message) {

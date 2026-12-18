@@ -1,6 +1,21 @@
 import { apiClient } from './api.client';
 import { ApiResponse } from '@/types/api.types';
-import { AttendanceRecord, AttendanceDevice, PunchType, VerifyMode } from '@/types/attendance.types';
+import { AttendanceRecord, AttendanceDevice, PunchType } from '@/types/attendance.types';
+
+export interface AttendanceRosterRecord {
+  id: string;
+  name: string;
+  email: string;
+  department: string;
+  shiftName: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  breakMinutes: number | null;
+  effectiveWorkedMinutes: number | null;
+  deviceName: string;
+  verifyMode: string;
+  status: string;
+}
 
 export const attendanceService = {
   /**
@@ -19,25 +34,30 @@ export const attendanceService = {
   },
 
   /**
+   * Get the authenticated user's attendance records for a calendar month
+   */
+  async getHistoryForMonth(month: string) {
+    return apiClient.get<ApiResponse<AttendanceRecord[]>>(
+      `/attendance/history?month=${encodeURIComponent(month)}`
+    );
+  },
+
+  /**
    * List connected hardware devices
    */
   async getDevices() {
     return apiClient.get<ApiResponse<AttendanceDevice[]>>('/attendance/devices');
   },
 
+  async getRoster() {
+    return apiClient.get<ApiResponse<AttendanceRosterRecord[]>>('/attendance/roster');
+  },
+
   /**
-   * Simulate or send a hardware punch event
+   * Record a punch for the authenticated portal user
    */
-  async pushHardwarePunch(data: {
-    deviceId: string;
-    deviceName?: string;
-    punchTime: string;
-    punchType: PunchType;
-    verifyMode?: VerifyMode;
-    employeeCode?: string;
-    userId?: string;
-  }) {
-    return apiClient.post<ApiResponse<AttendanceRecord>>('/attendance/device-punch', data);
+  async pushLivePunch(punchType: PunchType) {
+    return apiClient.post<ApiResponse<AttendanceRecord>>('/attendance/live-punch', { punchType });
   }
 };
 

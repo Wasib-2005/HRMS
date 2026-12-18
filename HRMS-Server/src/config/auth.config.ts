@@ -25,6 +25,12 @@ export const auth = betterAuth({
         type: 'string',
         required: false,
         defaultValue: 'Employee'
+      },
+      mustChangePassword: {
+        type: 'boolean',
+        required: false,
+        defaultValue: true,
+        input: false
       }
     }
   },
@@ -32,6 +38,19 @@ export const auth = betterAuth({
   baseURL: envConfig.betterAuthUrl,
   emailAndPassword: {
     enabled: true
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async user => {
+          const existingCount = await db.collection('user').countDocuments()
+          if (existingCount === 0) {
+            return { data: { ...user, role: 'Admin' } }
+          }
+          return { data: user }
+        }
+      }
+    }
   },
   trustedOrigins: process.env.ALLOW_ORIGIN
     ? process.env.ALLOW_ORIGIN.split(',')

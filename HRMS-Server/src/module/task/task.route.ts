@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { taskController } from './task.controller.js';
+import { verifyUser } from '../../middlewares/verifyUser.middleware.js';
 
 const router = Router();
 
-router.get('/metrics', taskController.getMetrics);
-router.get('/', taskController.getTasks);
-router.post('/', taskController.createTask);
-router.patch('/:id/toggle', taskController.toggleTask);
-router.delete('/:id', taskController.deleteTask);
+router.get('/metrics', verifyUser, taskController.getMetrics);
+router.get('/', verifyUser, taskController.getTasks);
+router.post('/', verifyUser, taskController.createTask);
+router.patch('/:id/toggle', verifyUser, taskController.toggleTask);
+router.delete('/:id', verifyUser, taskController.deleteTask);
 
 export const taskRoutes = router;
 export default router;

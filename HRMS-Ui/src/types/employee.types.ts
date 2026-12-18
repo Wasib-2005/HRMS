@@ -18,8 +18,76 @@ export interface EmployeeRecord {
     endAt?: string;
     offDay?: number;
   } | null;
+  departmentHistory?: Array<{
+    _id?: string;
+    dept_id?: string;
+    status?: string;
+    createdAt?: string;
+    department?: string | {
+      name?: string;
+      dept_id?: string;
+    } | null;
+  }>;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface EmployeeActivityData {
+  employee: EmployeeRecord;
+  stats: {
+    attendance: {
+      totalDays: number;
+      presentDays: number;
+      absentDays: number;
+      lateDays: number;
+      halfDays: number;
+      undertimeDays: number;
+      overtimeDays: number;
+      onTargetDays: number;
+      totalWorkedMinutes: number;
+    };
+    leaves: {
+      totalRequests: number;
+      requestedDays: number;
+      pending: number;
+      approved: number;
+      rejected: number;
+      approvedDays: number;
+      balance: {
+        casualRemaining: number;
+        casualTotal: number;
+        medicalRemaining: number;
+        medicalTotal: number;
+        earnedRemaining: number;
+        earnedTotal: number;
+      } | null;
+    };
+    tasks: {
+      total: number;
+      completed: number;
+      open: number;
+      completionRate: number;
+    };
+  };
+  attendance: Array<{
+    _id: string;
+    date: string;
+    status: string;
+    effectiveWorkedMinutes?: number;
+  }>;
+  leaves: Array<{
+    _id: string;
+    leaveType: string;
+    reason: string;
+    status: string;
+    startDate: string;
+    endDate: string;
+    workingDays: number;
+  }>;
+  absences: Array<{
+    _id: string;
+    date: string;
+  }>;
 }
 
 export interface CreateEmployeeInput {

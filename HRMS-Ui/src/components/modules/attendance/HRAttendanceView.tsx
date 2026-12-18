@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   LuUsers,
   LuCalendarCheck,
@@ -10,244 +10,218 @@ import {
   LuFingerprint,
   LuCreditCard,
   LuScanFace,
+  LuRefreshCw,
 } from "react-icons/lu";
+import { attendanceService, AttendanceRosterRecord } from "@/services/attendance.service";
+import type { AttendanceDevice } from "@/types/attendance.types";
 
-interface StaffAttendance {
-  id: string;
-  name: string;
-  email: string;
-  department: string;
-  checkIn: string;
-  checkOut: string;
-  breakDuration: string;
-  effectiveHours: string;
-  terminal: string;
-  verifyMode: "Fingerprint" | "RFID Card" | "Face ID";
-  status: "On target" | "Late" | "Undertime" | "On leave";
+function formatTime(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-const SAMPLE_ROSTER: StaffAttendance[] = [
-  {
-    id: "1",
-    name: "John Staff",
-    email: "employee@hrms.com",
-    department: "Engineering",
-    checkIn: "09:28 AM",
-    checkOut: "06:00 PM",
-    breakDuration: "30 min",
-    effectiveHours: "8h 02m",
-    terminal: "Main Entrance Turnstile",
-    verifyMode: "Fingerprint",
-    status: "On target",
-  },
-  {
-    id: "2",
-    name: "Ralph Edwards",
-    email: "ralph@hrms.com",
-    department: "Design",
-    checkIn: "09:30 AM",
-    checkOut: "06:30 PM",
-    breakDuration: "30 min",
-    effectiveHours: "8h 30m",
-    terminal: "Main Entrance Turnstile",
-    verifyMode: "Face ID",
-    status: "On target",
-  },
-  {
-    id: "3",
-    name: "Cameron Williamson",
-    email: "cameron@hrms.com",
-    department: "Engineering",
-    checkIn: "10:05 AM",
-    checkOut: "07:00 PM",
-    breakDuration: "30 min",
-    effectiveHours: "8h 25m",
-    terminal: "Main Entrance Turnstile",
-    verifyMode: "RFID Card",
-    status: "Late",
-  },
-  {
-    id: "4",
-    name: "Devon Lane",
-    email: "devon@hrms.com",
-    department: "Operations",
-    checkIn: "—",
-    checkOut: "—",
-    breakDuration: "—",
-    effectiveHours: "0h 00m",
-    terminal: "—",
-    verifyMode: "RFID Card",
-    status: "On leave",
-  },
-  {
-    id: "5",
-    name: "Kristin Watson",
-    email: "kristin@hrms.com",
-    department: "People",
-    checkIn: "09:55 AM",
-    checkOut: "06:15 PM",
-    breakDuration: "30 min",
-    effectiveHours: "7h 50m",
-    terminal: "Main Entrance Turnstile",
-    verifyMode: "Fingerprint",
-    status: "Undertime",
-  },
-];
+function formatDuration(minutes: number | null) {
+  if (minutes === null) return "—";
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function statusLabel(status: string) {
+  return status.replaceAll("_", " ");
+}
 
 export default function HRAttendanceView() {
   const [search, setSearch] = useState("");
+  const [roster, setRoster] = useState<AttendanceRosterRecord[]>([]);
+  const [devices, setDevices] = useState<AttendanceDevice[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredRoster = SAMPLE_ROSTER.filter(
-    (s) =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.department.toLowerCase().includes(search.toLowerCase())
-  );
+  const loadData = async () => {
+    setIsLoading(true);
+    setError("");
+    const [rosterResult, deviceResult] = await Promise.allSettled([
+      attendanceService.getRoster(),
+      attendanceService.getDevices(),
+    ]);
+
+    const errors: string[] = [];
+    if (rosterResult.status === "fulfilled") {
+      setRoster(Array.isArray(rosterResult.value?.data) ? rosterResult.value.data : []);
+    } else {
+      setRoster([]);
+      errors.push(rosterResult.reason instanceof Error ? rosterResult.reason.message : "Unable to load attendance roster.");
+    }
+
+    if (deviceResult.status === "fulfilled") {
+      setDevices(Array.isArray(deviceResult.value?.data) ? deviceResult.value.data : []);
+    } else {
+      setDevices([]);
+      errors.push(deviceResult.reason instanceof Error ? deviceResult.reason.message : "Unable to load attendance devices.");
+    }
+    setError(errors.join(" "));
+    setIsLoading(false);
+  };
+
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search).get("search");
+    if (search) setSearch(search);
+  }, []);
+
+  const filteredRoster = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return roster;
+    return roster.filter((record) =>
+      [record.name, record.email, record.department, record.status]
+        .some((value) => value.toLowerCase().includes(query))
+    );
+  }, [roster, search]);
+
+  const presentCount = roster.filter((record) => Boolean(record.checkIn) && record.status !== "on_leave").length;
+  const lateCount = roster.filter((record) => record.status === "late").length;
+  const absentCount = roster.filter((record) => record.status === "absent").length;
+  const leaveCount = roster.filter((record) => record.status === "on_leave").length;
+  const onlineDevices = devices.filter((device) => device.status === "online").length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-10">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-6 pb-10">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Company Attendance Roster
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Real-time biometric terminal punches, attendance monitoring, and staff logs.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Company attendance</h1>
+          <p className="mt-1 text-sm text-slate-500">Today&apos;s employee attendance and registered devices.</p>
         </div>
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50 sm:self-auto"
+        >
+          <LuRefreshCw className={isLoading ? "animate-spin" : ""} /> Refresh
+        </button>
+      </header>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto bg-emerald-50 text-emerald-700 border border-emerald-200/80 rounded-xl px-3.5 py-1.5 text-xs font-semibold shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>Hardware Gateways: Online</span>
-        </div>
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          { label: "Employees", count: roster.length, icon: <LuUsers />, color: "text-slate-700" },
+          { label: "Checked in", count: presentCount, icon: <LuCalendarCheck />, color: "text-emerald-600" },
+          { label: "Late arrivals", count: lateCount, icon: <LuClock />, color: "text-amber-600" },
+          { label: "Absent", count: absentCount, icon: <LuCircleAlert />, color: "text-rose-600" },
+          { label: "Approved leave", count: leaveCount, icon: <LuCalendarCheck />, color: "text-sky-600" },
+        ].map((metric) => (
+          <div key={metric.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{metric.label}</p>
+                <p className={`mt-2 text-2xl font-bold ${metric.color}`}>{isLoading ? "…" : metric.count}</p>
+              </div>
+              <span className={`text-xl ${metric.color}`}>{metric.icon}</span>
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase">Total Workforce</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">24 Staff</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-slate-50 text-slate-700 flex items-center justify-center text-lg">
-              <LuUsers />
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase">Present Today</p>
-              <p className="text-2xl font-bold text-emerald-600 mt-1">21 Active</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
-              <LuCalendarCheck />
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase">Late Arrivals</p>
-              <p className="text-2xl font-bold text-amber-600 mt-1">2 Staff</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
-              <LuClock />
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-400 uppercase">On Leave</p>
-              <p className="text-2xl font-bold text-sky-600 mt-1">1 Approved</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
-              <LuCircleAlert />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Staff Attendance Roster Table */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Today&apos;s Staff Punch Logs</h2>
-            <p className="text-xs text-slate-500">Live feed synced from biometric turnstile gates</p>
+            <h2 className="text-lg font-bold text-slate-900">Attendance roster</h2>
+            <p className="mt-1 text-xs text-slate-500">Statuses are based on today&apos;s attendance, approved leave, and assigned shift.</p>
           </div>
-
-          <div className="relative w-full sm:w-64">
-            <LuSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
+          <label className="relative block w-full sm:max-w-xs">
+            <LuSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
-              placeholder="Search by name or department..."
+              type="search"
+              placeholder="Search employees"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-sky-500"
+              onChange={(event) => setSearch(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-sky-500"
             />
-          </div>
+          </label>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                <th className="py-2.5 px-3">Employee</th>
-                <th className="py-2.5 px-3">Department</th>
-                <th className="py-2.5 px-3">Check-in</th>
-                <th className="py-2.5 px-3">Check-out</th>
-                <th className="py-2.5 px-3">Break</th>
-                <th className="py-2.5 px-3">Effective</th>
-                <th className="py-2.5 px-3">Terminal Gate</th>
-                <th className="py-2.5 px-3">Status</th>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-3">Employee</th>
+                <th className="px-3 py-3">Department</th>
+                <th className="px-3 py-3">Check-in</th>
+                <th className="px-3 py-3">Check-out</th>
+                <th className="px-3 py-3">Break</th>
+                <th className="px-3 py-3">Effective</th>
+                <th className="px-3 py-3">Device / verification</th>
+                <th className="px-3 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRoster.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/50 transition">
-                  <td className="py-3 px-3">
-                    <p className="font-bold text-slate-900">{item.name}</p>
-                    <p className="text-[11px] text-slate-400">{item.email}</p>
+              {filteredRoster.map((record) => (
+                <tr key={record.id} className="hover:bg-slate-50">
+                  <td className="px-3 py-3">
+                    <p className="font-semibold text-slate-900">{record.name}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">{record.email}</p>
                   </td>
-                  <td className="py-3 px-3 text-slate-600">{item.department}</td>
-                  <td className="py-3 px-3 font-medium text-slate-800">{item.checkIn}</td>
-                  <td className="py-3 px-3 text-slate-600">{item.checkOut}</td>
-                  <td className="py-3 px-3 text-slate-600">{item.breakDuration}</td>
-                  <td className="py-3 px-3 font-bold text-slate-900">{item.effectiveHours}</td>
-                  <td className="py-3 px-3">
-                    <span className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                      {item.verifyMode === "Fingerprint" && <LuFingerprint className="text-slate-400" />}
-                      {item.verifyMode === "RFID Card" && <LuCreditCard className="text-slate-400" />}
-                      {item.verifyMode === "Face ID" && <LuScanFace className="text-slate-400" />}
-                      <span>{item.terminal}</span>
+                  <td className="px-3 py-3 text-slate-600">{record.department || "—"}</td>
+                  <td className="px-3 py-3 text-slate-700">{formatTime(record.checkIn)}</td>
+                  <td className="px-3 py-3 text-slate-700">{formatTime(record.checkOut)}</td>
+                  <td className="px-3 py-3 text-slate-600">{record.breakMinutes === null ? "—" : `${record.breakMinutes} min`}</td>
+                  <td className="px-3 py-3 font-medium text-slate-800">{formatDuration(record.effectiveWorkedMinutes)}</td>
+                  <td className="px-3 py-3 text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      {record.verifyMode === "FINGERPRINT" && <LuFingerprint />}
+                      {record.verifyMode === "RFID_CARD" && <LuCreditCard />}
+                      {record.verifyMode === "FACE" && <LuScanFace />}
+                      {record.deviceName || "—"}
                     </span>
                   </td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full font-semibold text-[11px] ${
-                        item.status === "On target"
-                          ? "bg-emerald-50 text-emerald-600 border border-emerald-200"
-                          : item.status === "Late"
-                          ? "bg-amber-50 text-amber-600 border border-amber-200"
-                          : item.status === "Undertime"
-                          ? "bg-rose-50 text-rose-600 border border-rose-200"
-                          : "bg-slate-100 text-slate-600 border border-slate-200"
-                      }`}
-                    >
-                      {item.status}
+                  <td className="px-3 py-3">
+                    <span className="rounded-full bg-slate-100 px-2 py-1 font-semibold capitalize text-slate-700">
+                      {statusLabel(record.status)}
                     </span>
                   </td>
                 </tr>
               ))}
+              {!isLoading && filteredRoster.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-sm text-slate-400">
+                    {search ? "No employees match your search." : "No employee attendance data is available."}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900">Attendance devices</h2>
+          <p className="text-xs text-slate-500">{onlineDevices} online / {devices.length} registered</p>
+        </div>
+        {devices.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-400">No registered attendance devices.</p>
+        ) : (
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {devices.map((device) => (
+              <div key={device.deviceId} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{device.name}</p>
+                  <p className="mt-1 text-xs text-slate-500">{device.location} · {device.protocol}</p>
+                </div>
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold capitalize text-slate-700">{device.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

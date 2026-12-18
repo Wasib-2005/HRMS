@@ -5,6 +5,7 @@ import { corsOptions } from './config/cors.config.js'
 import { betterAuthHandler } from './module/auth/auth.controller.js'
 import './module/auth/user.model.js'
 import { rootRouter } from './routecontroller.js'
+import { auditLoggerMiddleware } from './middlewares/auditLogger.middleware.js'
 import { notFound } from './middlewares/notFound.middleware.js'
 import { errorHandler } from './middlewares/errorHandler.middleware.js'
 
@@ -26,7 +27,7 @@ app.use(express.json())
 // ==========================================
 // 2. CENTRAL ROUTES
 // ==========================================
-app.use('/api', rootRouter)
+app.use('/api', auditLoggerMiddleware, rootRouter)
 
 // ==========================================
 // 3. ERROR HANDLING MIDDLEWARE

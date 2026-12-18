@@ -17,7 +17,7 @@ export interface AssetAssignInterface {
   asset: string | AssetInterface;
   user: string | { _id: string; name: string; email: string };
   itemQty: number;
-  status: 'active' | 'returned' | 'damaged' | 'lost';
+  status: 'active' | 'assigned' | 'inactive' | 'disabled' | 'returned';
   assignedDate?: string;
   returnedDate?: string;
   createdAt: string;

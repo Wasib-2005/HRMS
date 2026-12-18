@@ -1,49 +1,39 @@
 # HRMS
 
-Human Resource Management System with an Express/TypeScript API and a Next.js web application.
+HRMS is a full-stack Human Resource Management System built with an Express and TypeScript API, MongoDB, and a Next.js frontend.
 
 ## Project structure
 
 ```text
 .
-├── HRMS-Server/    Express API, authentication, and MongoDB models
-├── HRMS-Ui/        Next.js frontend
-├── package.json    Root scripts and npm workspaces
-└── pnpm-workspace.yaml
+├── HRMS-Server/          Express/TypeScript API
+├── HRMS-Ui/              Next.js frontend
+├── package.json          Root scripts and npm workspaces
+└── pnpm-workspace.yaml   pnpm workspace configuration
 ```
 
-The backend currently provides authentication, role and permission management, departments, department assignments, assets and asset assignments, holidays, and a health endpoint. The frontend is a Next.js app.
+## Features
 
-## Frontend page titles
-
-Added November 8, 2026: the frontend uses `react-helmet-async` to set page titles from Client Components. The dashboard and profile pages currently set their titles this way:
-
-```tsx
-import { Helmet } from 'react-helmet-async'
-
-export default function ProfileClient() {
-  return (
-    <>
-      <Helmet>
-        <title>Profile | EuITSols</title>
-      </Helmet>
-      {/* Page content */}
-    </>
-  )
-}
-```
-
-Use Next.js `metadata` exports for Server Components. Route segment options such as `instant` must also be exported from a Server Component, not a file marked with `'use client'`.
+- Employee and department management
+- Department assignments and transfers
+- Roles and permission-based access control
+- Attendance, shifts, weekly offs, breaks, and corrections
+- Leave requests and work schedules
+- Payroll, payslips, and payroll inquiries
+- Tasks and employee dashboard metrics
+- Asset inventory and assignment management
+- Holidays, resignations, and offboarding
+- Audit logs, reporting, help-center tickets, search, and recycle bin
 
 ## Prerequisites
 
 - Node.js 20.9 or newer
 - npm 10+ or pnpm 10+
-- MongoDB, locally or through MongoDB Atlas
+- MongoDB running locally or a MongoDB Atlas connection
 
-## Install
+## Installation
 
-Run one of these commands from the repository root to install dependencies for both apps:
+From the repository root, install all workspace dependencies:
 
 ```bash
 npm install
@@ -55,34 +45,32 @@ Or:
 pnpm install
 ```
 
-Do not install dependencies separately in the app folders; the root manifest and workspace configuration manage both projects.
+## Backend configuration
 
-## Configure the backend
-
-Copy the example environment file:
+Create the backend environment file:
 
 ```bash
 cp HRMS-Server/.env.example HRMS-Server/.env
 ```
 
-Set `MONGO_URI` to your MongoDB connection string and replace `BETTER_AUTH_SECRET` with a secure random secret of at least 32 characters. For local development, the example values use the API on port `5000` and the frontend on port `3000`.
+Update `HRMS-Server/.env` before starting the API:
 
-| Variable | Purpose |
+| Variable | Description |
 | --- | --- |
-| `PORT` | Express API port (default: `5000`) |
-| `NODE_ENV` | Node environment (default: `development`) |
-| `PRODUCTION` | Explicit production-mode toggle |
-| `ALLOW_ORIGIN` | Comma-separated CORS origins allowed to call the API |
-| `MONGO_URI` | MongoDB connection string (required) |
-| `BETTER_AUTH_SECRET` | Better Auth signing/encryption secret |
-| `BETTER_AUTH_URL` | Public base URL of the API (default: `http://localhost:5000`) |
-| `LOG_LEVEL` | Logging threshold (default: `info`) |
+| `PORT` | Express port. Default: `5000` |
+| `NODE_ENV` | Environment name. Default: `development` |
+| `PRODUCTION` | Set to `true` for production behavior |
+| `ALLOW_ORIGIN` | Comma-separated CORS origins |
+| `MONGO_URI` | MongoDB connection string |
+| `BETTER_AUTH_SECRET` | Random secret of at least 32 characters |
+| `BETTER_AUTH_URL` | Public API URL, for example `http://localhost:5000` |
+| `LOG_LEVEL` | Logging level, for example `info` |
 
-Keep `.env` files and secret values out of source control. The `.env.example` template is safe to commit.
+Never commit `.env` or real credentials.
 
-## Run in development
+## Run locally
 
-Start both the API and frontend from the repository root:
+Start the API and frontend together:
 
 ```bash
 npm run dev
@@ -94,108 +82,88 @@ Or:
 pnpm run dev
 ```
 
-The frontend is available at [http://localhost:3000](http://localhost:3000). The API listens at [http://localhost:5000](http://localhost:5000), and its health endpoint is [http://localhost:5000/api/health](http://localhost:5000/api/health).
+The services run at:
 
-Run an app by itself if needed:
+- Frontend: http://localhost:3000
+- API: http://localhost:5000
+- Health check: http://localhost:5000/api/health
+
+Run only one application:
 
 ```bash
-npm run server  # API only
-npm run client  # frontend only
+npm run server
+npm run client
 ```
 
 ## Create a user
 
-With MongoDB configured in `HRMS-Server/.env`, create a Better Auth user interactively (the backend server does not need to be running):
+Create a Better Auth user directly in MongoDB:
 
 ```bash
-pnpm user
+npm run user
 ```
 
-The script asks for an email and a password (password characters are masked with `*`), then asks whether the user should be an admin. If no Admin role exists, it offers to create one with all permissions enabled. You can also supply the email and password directly; the admin questions remain interactive:
+Interactive prompts ask for the email and password and whether the account should be an admin. The script can also receive credentials:
 
 ```bash
-pnpm user -e "user@email.com" -p "Asd@1234"
+npm run user -- -e "user@example.com" -p "Asd@1234"
 ```
 
-The email must be valid. The password must be at least 8 characters and contain at least one letter and one digit from 1 to 9. The script creates the account with Better Auth directly in MongoDB. Its display name is derived from the part of the email before `@`. Admin setup also requires `MONGO_URI` to be configured.
+The password must be at least 8 characters and contain at least one letter and one digit.
 
-## Build and production
+## Build and start
 
-Build both apps from the repository root:
+Build both applications:
 
 ```bash
 npm run build
 ```
 
-Or:
-
-```bash
-pnpm run build
-```
-
-After building and configuring the production environment, start both production servers:
+Start their production builds:
 
 ```bash
 npm run start
 ```
 
-Or:
+The backend output is written to `HRMS-Server/dist`, and the frontend uses the Next.js build output.
 
-```bash
-pnpm run start
-```
+## API overview
 
-The API is compiled to `HRMS-Server/dist`; the frontend is built by Next.js. The backend must be able to connect to MongoDB at startup. Deploy the API and frontend with the correct public URLs and CORS origins for your environment.
+All custom API routes are mounted under `/api`. Authentication and permission details are available in [the API documentation](backend/doc/API-documentation.md).
 
-## Install a package in one app
+Primary route groups:
 
-From the root, use a workspace filter with pnpm:
+| Route prefix | Area |
+| --- | --- |
+| `/api/auth/*` | Better Auth authentication |
+| `/api/me`, `/api/profile/*`, `/api/setup-admin` | Session and profile |
+| `/api/employees` | Employee records and activity |
+| `/api/departments`, `/api/department-assign` | Departments and assignments |
+| `/api/roles` | Roles and permissions |
+| `/api/attendance` | Attendance, roster, punches, and correction requests |
+| `/api/tasks` | Tasks and task metrics |
+| `/api/leave` | Leave balances and requests |
+| `/api/payroll`, `/api/payslip` | Payroll and payslips |
+| `/api/assets` | Asset inventory and assignments |
+| `/api/holidays`, `/api/shifts` | Holidays and shift scheduling |
+| `/api/settings`, `/api/audit-logs` | Configuration and audit history |
+| `/api/resignations`, `/api/offboarding`, `/api/review-queue` | Employee lifecycle |
+| `/api/reports`, `/api/dashboard`, `/api/search` | Reporting and search |
+| `/api/help-center`, `/api/recycle-bin` | Support and deleted-record recovery |
+| `/api/health` | API health check |
 
-```bash
-pnpm --filter hrms-ui add react-icons
-pnpm --filter hrms-server add <package-name>
-```
+## Package management
 
-Or change into the app directory and add the dependency there:
-
-```bash
-cd HRMS-Ui
-pnpm add react-icons
-```
-
-Use `pnpm add` to add a package; `pnpm install` (or `pnpm i`) installs dependencies already listed in the manifest.
-
-With npm, target a workspace by its package name:
+Install a dependency for a workspace:
 
 ```bash
 npm install react-icons --workspace=hrms-ui
 npm install <package-name> --workspace=hrms-server
 ```
 
-## API overview
+With pnpm:
 
-Application endpoints are mounted under `/api`:
-
-| Endpoint | Description |
-| --- | --- |
-| `/api/health` | API health check |
-| `/api/auth/*` | Better Auth endpoints |
-| `/api/me` | Current authenticated user |
-| `/api/roles` | Roles and permissions |
-| `/api/assets` | Asset inventory |
-| `/api/departments` | Departments |
-| `/api/department-assign` | Department assignments |
-| `/api/holidays` | Holiday calendar |
-| `/api/shifts` | Shift management |
-
-Most management endpoints require an authenticated user and the relevant permission. See the route files under `HRMS-Server/src/module/` for the individual operations and access requirements.
-
-## Useful commands
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` / `pnpm run dev` | Run both apps in development mode |
-| `npm run build` / `pnpm run build` | Build both apps |
-| `npm run start` / `pnpm run start` | Run both production servers after building |
-| `npm run server` | Run only the backend in development mode |
-| `npm run client` | Run only the frontend in development mode |
+```bash
+pnpm --filter hrms-ui add react-icons
+pnpm --filter hrms-server add <package-name>
+```

@@ -128,12 +128,12 @@ export const createHolidayController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const { titleEn, titleBn, startDate, endDate, type, notes } = req.body
+    const { titleEn, startDate, endDate, type, notes } = req.body
 
     // Validation
-    if (!titleEn || !titleBn || !startDate || !endDate || !type) {
+    if (!titleEn || !startDate || !endDate || !type) {
       const error: any = new Error(
-        'Missing required fields: titleEn, titleBn, startDate, endDate, and type are required.'
+        'Missing required fields: titleEn, startDate, endDate, and type are required.'
       )
       error.statusCode = 400
       return next(error)
@@ -149,7 +149,6 @@ export const createHolidayController = async (
 
     const newHoliday = await Holiday.create({
       titleEn,
-      titleBn,
       startDate,
       endDate,
       type,
@@ -189,10 +188,10 @@ export const createHolidaysController = async (
 
     // Validate required fields for every item in the array
     for (const holiday of holidaysArray) {
-      const { titleEn, titleBn, startDate, endDate, type } = holiday
-      if (!titleEn || !titleBn || !startDate || !endDate || !type) {
+      const { titleEn, startDate, endDate, type } = holiday
+      if (!titleEn || !startDate || !endDate || !type) {
         const error: any = new Error(
-          'Missing required fields: titleEn, titleBn, startDate, endDate, and type are required for all entries.'
+          'Missing required fields: titleEn, startDate, endDate, and type are required for all entries.'
         )
         error.statusCode = 400
         return next(error)
@@ -235,7 +234,7 @@ export const updateHolidayController = async (
     const userId = req.userId
     const username = req.username
     const holidayId = req.params.id
-    const { titleEn, titleBn, startDate, endDate, type, notes } = req.body
+    const { titleEn, startDate, endDate, type, notes } = req.body
 
     if (!holidayId) {
       return res.status(404).json({
@@ -246,7 +245,6 @@ export const updateHolidayController = async (
 
     const updateData: Record<string, any> = { updatedBy: userId }
     if (titleEn !== undefined) updateData.titleEn = titleEn
-    if (titleBn !== undefined) updateData.titleBn = titleBn
     if (startDate !== undefined) updateData.startDate = startDate
     if (endDate !== undefined) updateData.endDate = endDate
     if (type !== undefined) updateData.type = type

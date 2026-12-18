@@ -14,6 +14,14 @@ import holidayRoute from './module/shiftHoliday/holiday/holiday.route.js'
 import shiftRouter from './module/shiftHoliday/shift/shift.route.js'
 import { employeeRoutes } from './module/employee/employee.route.js'
 import { auditLogRoutes } from './module/auditLog/auditLog.route.js'
+import { settingsRoutes } from './module/settings/settings.route.js'
+import { recycleBinRoutes } from './module/recycleBin/recycleBin.route.js'
+import { resignationRoutes } from './module/resignation/resignation.route.js'
+import { reviewQueueRoutes } from './module/reviewQueue/reviewQueue.route.js'
+import { offboardingRoutes } from './module/offboarding/offboarding.route.js'
+import { reportsRoutes } from './module/reports/reports.route.js'
+import { helpCenterRoutes } from './module/helpCenter/helpCenter.route.js'
+import { searchRoutes } from './module/search/search.route.js'
 
 const router: Router = Router()
 
@@ -33,6 +41,14 @@ router.use('/shifts', shiftRouter)
 
 router.use('/departments', departmentRoutes)
 router.use('/department-assign', departmentAssignRoutes)
+router.use('/settings', settingsRoutes)
+router.use('/recycle-bin', recycleBinRoutes)
+router.use('/resignations', resignationRoutes)
+router.use('/review-queue', reviewQueueRoutes)
+router.use('/offboarding', offboardingRoutes)
+router.use('/reports', reportsRoutes)
+router.use('/help-center', helpCenterRoutes)
+router.use('/search', searchRoutes)
 router.use('/health', healthRoutes)
 router.use('/', authRoutes)
 

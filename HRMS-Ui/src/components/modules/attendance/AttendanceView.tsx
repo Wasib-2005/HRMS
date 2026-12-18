@@ -1,695 +1,295 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import {
-  LuCalendarDays,
-  LuRefreshCw,
-} from "react-icons/lu";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuCalendarDays, LuClock, LuRefreshCw } from "react-icons/lu";
 import { attendanceService } from "@/services/attendance.service";
-import { PunchType } from "@/types/attendance.types";
-import { useAuth } from "@/hooks/useAuth";
+import type { AttendanceRecord, IPunchLog, PunchType } from "@/types/attendance.types";
 
-export type AttendanceStage = "not_checked_in" | "working" | "checked_out";
+function formatTime(value?: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
-interface AttendanceEvent {
-  time: string;
-  name: string;
-  note: string;
-  verifyMode?: string;
-  deviceName?: string;
+function formatDuration(minutes?: number) {
+  if (minutes === undefined || minutes === null) return "—";
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function getPunchLabel(punchType: PunchType) {
+  return punchType.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function getStatusLabel(record?: AttendanceRecord | null) {
+  if (!record) return "No attendance record";
+  return record.status.replaceAll("_", " ");
+}
+
+function getSortedPunches(record?: AttendanceRecord | null): IPunchLog[] {
+  return [...(record?.punches || [])].sort(
+    (first, second) => new Date(first.punchTime).getTime() - new Date(second.punchTime).getTime()
+  );
 }
 
 export default function AttendanceView() {
-  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"today" | "history">("today");
-  const [stage, setStage] = useState<AttendanceStage>("not_checked_in");
-  const [isBreakActive, setIsBreakActive] = useState(false);
-  const [showCorrectionModal, setShowCorrectionModal] = useState(false);
-  const [correctionSuccess, setCorrectionSuccess] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [searchDate, setSearchDate] = useState<string | null>(null);
+  const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
+  const [history, setHistory] = useState<AttendanceRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isPunching, setIsPunching] = useState(false);
+  const [error, setError] = useState("");
 
-  // Fetch real attendance records from backend
-  const loadAttendance = useCallback(async () => {
-    setIsSyncing(true);
-    try {
-      const res = await attendanceService.getToday("2026-10-22");
-      if (res?.data) {
-        const record = res.data;
-        if (record.lastCheckOut) {
-          setStage("checked_out");
-        } else if (record.firstCheckIn) {
-          setStage("working");
-        } else {
-          setStage("not_checked_in");
-        }
-      }
-    } catch {
-      // Fallback state if server offline
-    } finally {
-      setIsSyncing(false);
+  const loadAttendance = useCallback(async (month?: string) => {
+    setIsLoading(true);
+    setError("");
+    const [todayResult, historyResult] = await Promise.allSettled([
+      attendanceService.getToday(),
+      month ? attendanceService.getHistoryForMonth(month) : attendanceService.getHistory(),
+    ]);
+
+    if (todayResult.status === "fulfilled") {
+      setTodayRecord(todayResult.value?.data || null);
+    } else {
+      setError(todayResult.reason instanceof Error ? todayResult.reason.message : "Unable to load today's attendance.");
     }
+
+    if (historyResult.status === "fulfilled") {
+      setHistory(Array.isArray(historyResult.value?.data) ? historyResult.value.data : []);
+    } else {
+      setError((current) =>
+        [current, historyResult.reason instanceof Error ? historyResult.reason.message : "Unable to load attendance history."]
+          .filter(Boolean)
+          .join(" ")
+      );
+    }
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    loadAttendance();
+    const date = new URLSearchParams(window.location.search).get("date");
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setSearchDate(date);
+      setActiveTab("history");
+      void loadAttendance(date.slice(0, 7));
+    } else {
+      void loadAttendance();
+    }
   }, [loadAttendance]);
 
-  // Handle punch action
+  const visibleHistory = searchDate
+    ? history.filter((record) => record.date === searchDate)
+    : history;
+
+  const punches = useMemo(() => getSortedPunches(todayRecord), [todayRecord]);
+  const lastPunch = punches[punches.length - 1];
+  const isCheckedIn = Boolean(todayRecord?.firstCheckIn);
+  const isCheckedOut = Boolean(todayRecord?.lastCheckOut);
+  const isBreakActive = lastPunch?.punchType === "BREAK_START";
+  const canCheckIn = !isCheckedIn && !isLoading;
+
   const handlePunch = async (punchType: PunchType) => {
-    setIsSyncing(true);
+    setIsPunching(true);
+    setError("");
     try {
-      if (punchType === "CHECK_IN") {
-        setStage("working");
-        setIsBreakActive(false);
-      } else if (punchType === "CHECK_OUT") {
-        setStage("checked_out");
-        setIsBreakActive(false);
-      } else if (punchType === "BREAK_START") {
-        setIsBreakActive(true);
-      } else if (punchType === "BREAK_END") {
-        setIsBreakActive(false);
+      const response = await attendanceService.pushLivePunch(punchType);
+      if (!response?.data) {
+        throw new Error("The attendance service did not return the saved record.");
       }
-
-      await attendanceService.pushHardwarePunch({
-        deviceId: "DEV-TERM-01",
-        deviceName: "Main Entrance Turnstile",
-        punchTime: new Date().toISOString(),
-        punchType,
-        verifyMode: "FINGERPRINT",
-        employeeCode: user?.email || "employee@hrms.com",
-        userId: user?.id,
-      });
-    } catch {
-      // Local state fallback
+      setTodayRecord(response.data);
+      const historyResponse = searchDate
+        ? await attendanceService.getHistoryForMonth(searchDate.slice(0, 7))
+        : await attendanceService.getHistory();
+      setHistory(Array.isArray(historyResponse?.data) ? historyResponse.data : []);
+    } catch (punchError) {
+      setError(punchError instanceof Error ? punchError.message : "Unable to record attendance.");
     } finally {
-      setIsSyncing(false);
+      setIsPunching(false);
     }
   };
 
-  // Dynamic events based on current stage
-  const getEvents = (): AttendanceEvent[] => {
-    switch (stage) {
-      case "not_checked_in":
-        return [];
-      case "working":
-        return [
-          {
-            time: "09:28",
-            name: "Check-in recorded",
-            note: "2 min before scheduled start",
-            verifyMode: "Fingerprint",
-            deviceName: "Main Entrance Turnstile",
-          },
-          ...(isBreakActive
-            ? [
-                {
-                  time: "12:30",
-                  name: "Break started",
-                  note: "Unpaid break active",
-                  verifyMode: "RFID Card",
-                  deviceName: "Cafeteria Scanner",
-                },
-              ]
-            : [
-                {
-                  time: "12:30",
-                  name: "Break started",
-                  note: "Unpaid break",
-                  verifyMode: "RFID Card",
-                  deviceName: "Cafeteria Scanner",
-                },
-                {
-                  time: "13:00",
-                  name: "Break ended",
-                  note: "30 min recorded",
-                  verifyMode: "RFID Card",
-                  deviceName: "Cafeteria Scanner",
-                },
-              ]),
-        ];
-      case "checked_out":
-        return [
-          {
-            time: "09:28",
-            name: "Check-in recorded",
-            note: "2 min before scheduled start",
-            verifyMode: "Fingerprint",
-            deviceName: "Main Entrance Turnstile",
-          },
-          {
-            time: "12:30",
-            name: "Break started",
-            note: "Unpaid break",
-            verifyMode: "RFID Card",
-            deviceName: "Cafeteria Scanner",
-          },
-          {
-            time: "13:00",
-            name: "Break ended",
-            note: "30 min recorded",
-            verifyMode: "RFID Card",
-            deviceName: "Cafeteria Scanner",
-          },
-          {
-            time: "18:00",
-            name: "Check-out recorded",
-            note: "Day complete",
-            verifyMode: "Face ID",
-            deviceName: "Main Entrance Turnstile",
-          },
-        ];
-    }
-  };
-
-  const events = getEvents();
+  const dayStatus = isCheckedOut ? "Checked out" : isBreakActive ? "On break" : isCheckedIn ? "Working" : "Not checked in";
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* 1. Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Attendance
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage your working day and review your recorded attendance.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Attendance</h1>
+          <p className="mt-1 text-sm text-slate-500">Review your recorded attendance and punches.</p>
         </div>
+        <button
+          type="button"
+          onClick={() => void loadAttendance(searchDate?.slice(0, 7))}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50 sm:self-auto"
+        >
+          <LuRefreshCw className={isLoading ? "animate-spin" : ""} />
+          Refresh
+        </button>
+      </header>
 
-        <div className="flex items-center gap-3 self-start sm:self-auto">
-          <span className="bg-slate-100 text-slate-600 border border-slate-200/90 text-xs px-3 py-1.5 rounded-lg font-medium shadow-2xs">
-            Sample attendance
-          </span>
-        </div>
-      </div>
-
-      {/* 2. Tabs Bar */}
-      <div className="border-b border-slate-200/90">
-        <div className="flex items-center gap-6">
+      <nav className="flex gap-6 border-b border-slate-200">
+        {(["today", "history"] as const).map((tab) => (
           <button
+            key={tab}
             type="button"
-            onClick={() => setActiveTab("today")}
-            className={`pb-3 text-sm font-semibold transition border-b-2 cursor-pointer ${
-              activeTab === "today"
-                ? "border-[#0084f4] text-[#0084f4]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+            onClick={() => setActiveTab(tab)}
+            className={`border-b-2 pb-3 text-sm font-semibold capitalize ${
+              activeTab === tab ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500"
             }`}
           >
-            Today
+            {tab}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`pb-3 text-sm font-semibold transition border-b-2 cursor-pointer ${
-              activeTab === "history"
-                ? "border-[#0084f4] text-[#0084f4]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            History
-          </button>
-        </div>
-      </div>
+        ))}
+      </nav>
 
-      {activeTab === "today" ? (
-        <>
-          {/* 3. Date & Snapshot Header */}
-          <div className="flex items-center justify-between pt-1">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-              Thursday, 22 Oct 2026
-            </h2>
-            <span className="text-xs text-slate-400 font-medium flex items-center gap-1.5">
-              {isSyncing && <LuRefreshCw className="animate-spin text-sky-500 text-xs" />}
-              {stage === "not_checked_in" && "Snapshot at 09:25 · UTC+06:00"}
-              {stage === "working" && "Snapshot at 15:00 · UTC+06:00"}
-              {stage === "checked_out" && "Saved at 18:00 · UTC+06:00"}
-            </span>
-          </div>
-
-          {/* 4. Main Attendance Card */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
-            {/* Top Status & Info */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
-              <div>
-                {/* Status Pill Badge */}
-                {stage === "not_checked_in" && (
-                  <span className="inline-block bg-[#f1f5f9] text-slate-600 text-xs font-semibold px-2.5 py-0.5 rounded-lg border border-slate-200/70">
-                    Not checked in
-                  </span>
-                )}
-                {stage === "working" && (
-                  <span className="inline-block bg-[#e0f2fe] text-[#0284c7] text-xs font-semibold px-2.5 py-0.5 rounded-lg border border-[#bae6fd]">
-                    Working
-                  </span>
-                )}
-                {stage === "checked_out" && (
-                  <span className="inline-block bg-[#ecfdf5] text-[#10b981] text-xs font-semibold px-2.5 py-0.5 rounded-lg border border-[#a7f3d0]">
-                    Completed · Checked out
-                  </span>
-                )}
-
-                {/* State Title */}
-                <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-2.5">
-                  {stage === "not_checked_in" && "Ready to start your day?"}
-                  {stage === "working" && "You’re checked in."}
-                  {stage === "checked_out" && "Your working day is recorded."}
-                </h3>
-
-                {/* State Subtext */}
-                <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  {stage === "not_checked_in" &&
-                    "No entry recorded for today. Check in when you start work."}
-                  {stage === "working" &&
-                    `Check-in recorded at 09:28. ${
-                      isBreakActive ? "Break is currently active." : "No break is currently active."
-                    }`}
-                  {stage === "checked_out" &&
-                    "Check-out saved on 22 Oct 2026 at 18:00 UTC+06:00."}
-                </p>
-              </div>
-
-              {/* Action Column */}
-              <div className="flex flex-col sm:items-end">
-                {stage === "not_checked_in" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handlePunch("CHECK_IN")}
-                      className="bg-[#0084f4] hover:bg-[#0070d1] text-white text-sm font-semibold px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer active:scale-[0.99]"
-                    >
-                      Check in
-                    </button>
-                    <span className="text-[11px] text-slate-400 mt-1.5 text-right font-medium">
-                      Records your start time once saved.
-                    </span>
-                  </>
-                )}
-
-                {stage === "working" && (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handlePunch(isBreakActive ? "BREAK_END" : "BREAK_START")}
-                        className={`border text-sm font-semibold px-4 py-2.5 rounded-xl shadow-2xs transition cursor-pointer active:scale-[0.99] ${
-                          isBreakActive
-                            ? "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
-                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        {isBreakActive ? "Resume work" : "Take break"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePunch("CHECK_OUT")}
-                        className="bg-[#0084f4] hover:bg-[#0070d1] text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer active:scale-[0.99]"
-                      >
-                        Check out
-                      </button>
-                    </div>
-                    <span className="text-[11px] text-slate-400 mt-1.5 text-right font-medium">
-                      Check out when your working day ends.
-                    </span>
-                  </>
-                )}
-
-                {stage === "checked_out" && (
-                  <div className="text-right">
-                    <p className="text-xs text-slate-500 font-medium">
-                      Need a change?{" "}
-                      <button
-                        type="button"
-                        onClick={() => setShowCorrectionModal(true)}
-                        className="text-[#0084f4] font-semibold underline hover:text-[#0070d1] cursor-pointer"
-                      >
-                        Request a correction.
-                      </button>
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Scheduled Shift Specs (3 Columns) */}
-            <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <p className="text-[11px] text-slate-400 font-medium">Scheduled shift · Sample</p>
-                <p className="text-sm font-bold text-slate-900 mt-0.5">09:30–18:00 · On-site</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-400 font-medium">Scheduled unpaid break</p>
-                <p className="text-sm font-bold text-slate-900 mt-0.5">30 min</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-400 font-medium">Effective target</p>
-                <p className="text-sm font-bold text-slate-900 mt-0.5">8h 00 · 8h 30 less 30 min</p>
-              </div>
-            </div>
-
-            {/* Recorded Time / Receipt Section (4 Columns) */}
-            <div className="border-t border-slate-100 pt-5">
-              <h4 className="text-sm font-bold text-slate-900 mb-4">
-                {stage === "checked_out" ? "Recorded day receipt" : "Recorded time"}
-              </h4>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                {/* Column 1: Recorded check-in */}
-                <div>
-                  <p className="text-[11px] text-slate-400 font-medium">Recorded check-in</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-0.5 tracking-tight">
-                    {stage === "not_checked_in" ? "—" : "09:28"}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    {stage === "not_checked_in" ? "No saved entry" : "22 Oct 2026"}
-                  </p>
-                </div>
-
-                {/* Column 2: Elapsed span / Recorded span */}
-                <div>
-                  <p className="text-[11px] text-slate-400 font-medium">
-                    {stage === "checked_out" ? "Recorded span" : "Elapsed span"}
-                  </p>
-                  <p
-                    className={`mt-0.5 tracking-tight font-bold ${
-                      stage === "not_checked_in"
-                        ? "text-xl text-slate-900"
-                        : "text-2xl text-slate-900"
-                    }`}
-                  >
-                    {stage === "not_checked_in" && "Not started"}
-                    {stage === "working" && "5h 32"}
-                    {stage === "checked_out" && "8h 32"}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    {stage === "not_checked_in" && "Starts after check-in"}
-                    {stage === "working" && "09:28 → 15:00"}
-                    {stage === "checked_out" && "09:28 → 18:00"}
-                  </p>
-                </div>
-
-                {/* Column 3: Unpaid break */}
-                <div>
-                  <p className="text-[11px] text-slate-400 font-medium">Unpaid break</p>
-                  <p className="text-2xl font-bold text-slate-900 mt-0.5 tracking-tight">
-                    {stage === "not_checked_in" ? "—" : "30 min"}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    {stage === "not_checked_in" ? "None recorded" : "12:30 → 13:00"}
-                  </p>
-                </div>
-
-                {/* Column 4: Effective worked */}
-                <div>
-                  <p className="text-[11px] text-slate-400 font-medium">Effective worked</p>
-                  <p
-                    className={`mt-0.5 tracking-tight font-bold ${
-                      stage === "not_checked_in"
-                        ? "text-xl text-slate-900"
-                        : "text-2xl text-slate-900"
-                    }`}
-                  >
-                    {stage === "not_checked_in" && "Not started"}
-                    {stage === "working" && "5h 02"}
-                    {stage === "checked_out" && "8h 02"}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    {stage === "not_checked_in" && "No work time recorded"}
-                    {stage === "working" && "5h 32 – 30 min"}
-                    {stage === "checked_out" && "8h 32 – 30 min"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Status Note below the 4 columns */}
-              <div className="mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500">
-                {stage === "not_checked_in" && (
-                  <p>Scheduled start is 09:30. Your attendance has not started yet.</p>
-                )}
-                {stage === "working" && (
-                  <p>Target 8h 00 · 2h 58 remaining to target. Static snapshot, not a live timer.</p>
-                )}
-                {stage === "checked_out" && (
-                  <p>
-                    Target 8h 00 · Difference +2 min. This is not approved or paid overtime.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 5. Bottom Card: Today’s Event History */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-base font-bold text-slate-900">Today’s event history</h4>
-              <span className="text-xs text-slate-400 font-medium">
-                {stage === "not_checked_in" && "No saved events"}
-                {stage === "working" && `${events.length} recorded events`}
-                {stage === "checked_out" && "4 recorded events"}
-              </span>
-            </div>
-
-            {events.length === 0 ? (
-              <div className="border-t border-slate-100 pt-5 flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                  <LuCalendarDays className="text-lg" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-slate-900">No attendance entry yet</p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Your check-in, breaks and check-out will appear here after they are captured by
-                    the terminal.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="border-t border-slate-100 overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {events.map((ev, index) => (
-                      <tr key={index} className="hover:bg-slate-50/50 transition">
-                        <td className="py-3.5 pr-4 text-xs font-bold text-slate-900 w-24">
-                          {ev.time}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs font-semibold text-slate-800">
-                          <div className="flex items-center gap-2">
-                            <span>{ev.name}</span>
-                            {ev.verifyMode && (
-                              <span className="text-[10px] font-normal px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                                {ev.verifyMode}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 pl-4 text-xs text-slate-500 text-right">
-                          {ev.note}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* 6. Correction Request Banner (Shown in Checked-out stage) */}
-          {stage === "checked_out" && (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold text-slate-900">Something doesn’t look right?</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Request a correction from history. Your original hardware record stays visible during review.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowCorrectionModal(true)}
-                className="self-start sm:self-auto bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xs transition cursor-pointer"
-              >
-                Request correction
-              </button>
-            </div>
-          )}
-
-          {/* 7. Bottom Disclaimer */}
-          <p className="text-xs text-slate-400">
-            Illustrative records only · All times use UTC+06:00, a sample configured office zone.
-          </p>
-        </>
-      ) : (
-        /* History Tab Content */
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Attendance Log History</h3>
-              <p className="text-xs text-slate-500">Historical records of your daily attendance and punch times</p>
-            </div>
-            <span className="text-xs text-slate-400">October 2026</span>
-          </div>
-
-          <div className="overflow-x-auto border-t border-slate-100 pt-3">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Check-in</th>
-                  <th className="py-2.5 px-3">Check-out</th>
-                  <th className="py-2.5 px-3">Break</th>
-                  <th className="py-2.5 px-3">Effective</th>
-                  <th className="py-2.5 px-3">Terminal</th>
-                  <th className="py-2.5 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                <tr className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3 font-semibold text-slate-800">22 Oct 2026</td>
-                  <td className="py-3 px-3 text-slate-600">09:28 AM</td>
-                  <td className="py-3 px-3 text-slate-600">06:00 PM</td>
-                  <td className="py-3 px-3 text-slate-600">30 min</td>
-                  <td className="py-3 px-3 font-semibold text-slate-800">8h 02m</td>
-                  <td className="py-3 px-3 text-slate-500">Main Entrance Turnstile</td>
-                  <td className="py-3 px-3">
-                    <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
-                      On target
-                    </span>
-                  </td>
-                </tr>
-                <tr className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3 font-semibold text-slate-800">21 Oct 2026</td>
-                  <td className="py-3 px-3 text-slate-600">10:03 AM</td>
-                  <td className="py-3 px-3 text-slate-600">07:00 PM</td>
-                  <td className="py-3 px-3 text-slate-600">30 min</td>
-                  <td className="py-3 px-3 font-semibold text-slate-800">8h 27m</td>
-                  <td className="py-3 px-3 text-slate-500">Main Entrance Turnstile</td>
-                  <td className="py-3 px-3">
-                    <span className="bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full font-medium">
-                      Undertime (-33m)
-                    </span>
-                  </td>
-                </tr>
-                <tr className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3 font-semibold text-slate-800">20 Oct 2026</td>
-                  <td className="py-3 px-3 text-slate-600">09:45 AM</td>
-                  <td className="py-3 px-3 text-slate-600">07:15 PM</td>
-                  <td className="py-3 px-3 text-slate-600">30 min</td>
-                  <td className="py-3 px-3 font-semibold text-slate-800">9h 00m</td>
-                  <td className="py-3 px-3 text-slate-500">Main Entrance Turnstile</td>
-                  <td className="py-3 px-3">
-                    <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
-                      On target
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
       )}
 
-      {/* Correction Request Modal */}
-      {showCorrectionModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-scale">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Request Attendance Correction</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCorrectionModal(false);
-                  setCorrectionSuccess(false);
-                }}
-                className="text-slate-400 hover:text-slate-600 text-lg leading-none cursor-pointer"
-              >
-                ✕
-              </button>
+      {activeTab === "today" ? (
+        <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {new Date().toLocaleDateString(undefined, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </p>
+              <h2 className="mt-1 text-xl font-bold capitalize text-slate-900">{dayStatus}</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {todayRecord ? `Attendance status: ${getStatusLabel(todayRecord)}` : "No attendance record for today."}
+              </p>
             </div>
-
-            {correctionSuccess ? (
-              <div className="py-6 text-center space-y-2">
-                <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
-                  ✓
-                </div>
-                <p className="text-sm font-bold text-slate-900">Correction Request Submitted</p>
-                <p className="text-xs text-slate-500">
-                  Your supervisor will review the punch time adjustment.
-                </p>
+            <div className="flex flex-wrap gap-2">
+              {!isCheckedIn && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowCorrectionModal(false);
-                    setCorrectionSuccess(false);
-                  }}
-                  className="mt-4 bg-[#0084f4] hover:bg-[#0070d1] text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                  disabled={!canCheckIn || isPunching}
+                  onClick={() => void handlePunch("CHECK_IN")}
+                  className="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  Close
+                  {isPunching ? "Saving..." : "Check in"}
                 </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setCorrectionSuccess(true);
-                }}
-                className="space-y-4"
-              >
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">Date</label>
-                  <input
-                    type="text"
-                    disabled
-                    value="Thursday, 22 Oct 2026"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700">Correct Check-in</label>
-                    <input
-                      type="time"
-                      defaultValue="09:28"
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700">Correct Check-out</label>
-                    <input
-                      type="time"
-                      defaultValue="18:00"
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">Reason for correction</label>
-                  <textarea
-                    rows={3}
-                    required
-                    placeholder="e.g. Card reader failed at main turnstile..."
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
+              )}
+              {isCheckedIn && !isCheckedOut && (
+                <>
                   <button
                     type="button"
-                    onClick={() => setShowCorrectionModal(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                    disabled={isPunching}
+                    onClick={() => void handlePunch(isBreakActive ? "BREAK_END" : "BREAK_START")}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50"
                   >
-                    Cancel
+                    {isBreakActive ? "Resume work" : "Start break"}
                   </button>
                   <button
-                    type="submit"
-                    className="bg-[#0084f4] hover:bg-[#0070d1] text-white px-5 py-2 rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
+                    type="button"
+                    disabled={isPunching || isBreakActive}
+                    onClick={() => void handlePunch("CHECK_OUT")}
+                    className="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                   >
-                    Submit Request
+                    Check out
                   </button>
-                </div>
-              </form>
-            )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+
+          {isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-400">Loading today&apos;s attendance...</p>
+          ) : todayRecord ? (
+            <>
+              <div className="grid gap-4 border-y border-slate-100 py-5 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-slate-500">Check-in</p>
+                  <p className="mt-1 font-semibold text-slate-900">{formatTime(todayRecord.firstCheckIn)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Check-out</p>
+                  <p className="mt-1 font-semibold text-slate-900">{formatTime(todayRecord.lastCheckOut)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">Effective time</p>
+                  <p className="mt-1 font-semibold text-slate-900">{formatDuration(todayRecord.effectiveWorkedMinutes)}</p>
+                </div>
+              </div>
+              <div className="grid gap-3 text-sm sm:grid-cols-2">
+                <p className="text-slate-600">Shift: <span className="font-medium text-slate-900">{todayRecord.shiftName || "Not recorded"}</span></p>
+                <p className="text-slate-600">Scheduled hours: <span className="font-medium text-slate-900">{todayRecord.scheduledStart || "—"} – {todayRecord.scheduledEnd || "—"}</span></p>
+                <p className="text-slate-600">Break duration: <span className="font-medium text-slate-900">{todayRecord.totalBreakMinutes ?? 0} min</span></p>
+                <p className="text-slate-600">Last device: <span className="font-medium text-slate-900">{todayRecord.lastDeviceName || "Not recorded"}</span></p>
+              </div>
+              <div className="border-t border-slate-100 pt-4">
+                <h3 className="mb-3 text-sm font-bold text-slate-900">Recorded punches</h3>
+                {punches.length === 0 ? (
+                  <p className="text-sm text-slate-400">No punches recorded.</p>
+                ) : (
+                  <ol className="divide-y divide-slate-100">
+                    {punches.map((punch, index) => (
+                      <li key={punch._id || `${punch.punchTime}-${index}`} className="flex justify-between gap-4 py-3 text-sm">
+                        <span className="font-medium text-slate-800">{getPunchLabel(punch.punchType)}</span>
+                        <span className="text-slate-500">{formatTime(punch.punchTime)} · {punch.deviceName || punch.deviceId}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="py-8 text-center">
+              <LuCalendarDays className="mx-auto text-2xl text-slate-300" />
+              <p className="mt-2 text-sm text-slate-500">No attendance entry has been recorded today.</p>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="mb-4 flex items-center gap-2">
+            <LuClock className="text-sky-600" />
+            <h2 className="text-lg font-bold text-slate-900">Attendance history</h2>
+          </div>
+          {isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-400">Loading attendance history...</p>
+          ) : visibleHistory.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-400">
+              {searchDate ? `No attendance record found for ${searchDate}.` : "No attendance records found."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-100 text-xs text-slate-500">
+                  <tr>
+                    <th className="py-3 pr-4">Date</th>
+                    <th className="py-3 pr-4">Check-in</th>
+                    <th className="py-3 pr-4">Check-out</th>
+                    <th className="py-3 pr-4">Break</th>
+                    <th className="py-3 pr-4">Effective</th>
+                    <th className="py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleHistory.map((record) => (
+                    <tr key={record._id || record.date} className="border-b border-slate-100">
+                      <td className="py-3 pr-4 text-slate-800">{record.date}</td>
+                      <td className="py-3 pr-4 text-slate-600">{formatTime(record.firstCheckIn)}</td>
+                      <td className="py-3 pr-4 text-slate-600">{formatTime(record.lastCheckOut)}</td>
+                      <td className="py-3 pr-4 text-slate-600">{record.totalBreakMinutes ?? 0} min</td>
+                      <td className="py-3 pr-4 text-slate-600">{formatDuration(record.effectiveWorkedMinutes)}</td>
+                      <td className="py-3 capitalize text-slate-700">{getStatusLabel(record)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

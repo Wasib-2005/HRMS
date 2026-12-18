@@ -19,6 +19,7 @@ import {
 export default function AuditLogViewer() {
   const [logs, setLogs] = useState<AuditLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Filters
   const [searchEmail, setSearchEmail] = useState("");
@@ -30,6 +31,7 @@ export default function AuditLogViewer() {
 
   const loadAuditLogs = async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await auditLogService.getAll({
         actorEmail: searchEmail || undefined,
@@ -37,8 +39,9 @@ export default function AuditLogViewer() {
         targetResource: selectedResource !== "all" ? selectedResource : undefined,
       });
       setLogs(res?.data || []);
-    } catch {
+    } catch (error) {
       setLogs([]);
+      setLoadError(error instanceof Error ? error.message : "Unable to load audit logs.");
     } finally {
       setLoading(false);
     }
@@ -84,6 +87,12 @@ export default function AuditLogViewer() {
             Immutable chronicle of administrative modifications, security events, and user lifecycle operations.
           </p>
         </div>
+
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+            {loadError}
+          </p>
+        )}
 
         <button
           onClick={loadAuditLogs}

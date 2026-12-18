@@ -8,7 +8,7 @@ export type LeaveType =
   | 'Unpaid leave';
 
 export type DurationType = 'Full Day' | 'First Half' | 'Second Half';
-export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
 export interface LeaveBalanceData {
   _id?: string;
@@ -19,6 +19,11 @@ export interface LeaveBalanceData {
   medicalTotal: number;
   earnedRemaining: number;
   earnedTotal: number;
+}
+
+export interface LeaveWorkSchedule {
+  offDay: number | null;
+  shiftTitle: string | null;
 }
 
 export interface LeaveRequestPayload {
@@ -46,17 +51,25 @@ export interface LeaveRequestRecord extends LeaveRequestPayload {
 
 export const leaveService = {
   /**
+   * Get the authenticated employee's assigned shift and weekly off day
+   */
+  async getWorkSchedule() {
+    return apiClient.get<ApiResponse<LeaveWorkSchedule>>('/leave/work-schedule');
+  },
+
+  /**
    * Get employee leave quota balances from MongoDB
    */
-  async getBalances(email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.get<ApiResponse<LeaveBalanceData>>(`/leave/balances${params}`);
+  async getBalances() {
+    return apiClient.get<ApiResponse<LeaveBalanceData>>('/leave/balances');
   },
 
   /**
    * Submit a new leave request to MongoDB
    */
-  async applyLeave(data: LeaveRequestPayload) {
+  async applyLeave(
+    data: Omit<LeaveRequestPayload, 'employeeEmail' | 'employeeName' | 'workingDays'>
+  ) {
     return apiClient.post<ApiResponse<{ request: LeaveRequestRecord; balance: LeaveBalanceData }>>(
       '/leave/apply',
       data
@@ -66,9 +79,8 @@ export const leaveService = {
   /**
    * Get employee's submitted leave request history
    */
-  async getMyRequests(email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.get<ApiResponse<LeaveRequestRecord[]>>(`/leave/my-requests${params}`);
+  async getMyRequests() {
+    return apiClient.get<ApiResponse<LeaveRequestRecord[]>>('/leave/my-requests');
   },
 };
 

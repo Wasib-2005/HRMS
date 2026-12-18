@@ -9,7 +9,7 @@ export interface IPunchLog {
   punchTime: Date
   punchType: PunchType
   deviceId: string
-  deviceName: string
+  deviceName?: string
   verifyMode: VerifyMode
   rawPayload?: Record<string, any> | undefined
   note?: string | undefined
@@ -29,10 +29,10 @@ export interface AttendanceInterface {
   date: string // Format: YYYY-MM-DD
   
   // Shift reference
-  shiftName: string
-  scheduledStart: string // e.g. "09:30"
-  scheduledEnd: string   // e.g. "18:00"
-  scheduledUnpaidBreakMinutes: number // e.g. 30
+  shiftName?: string
+  scheduledStart?: string
+  scheduledEnd?: string
+  scheduledUnpaidBreakMinutes?: number
   targetWorkMinutes: number // e.g. 480 (8 hours)
 
   // Hardware Punches
@@ -62,7 +62,7 @@ export interface AttendanceInterface {
 export interface IHardwarePunchDTO {
   apiKey?: string
   deviceId: string
-  deviceName: string
+  deviceName?: string
   employeeCode?: string
   userId?: string
   punchTime: string | Date

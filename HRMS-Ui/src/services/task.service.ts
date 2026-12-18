@@ -6,9 +6,8 @@ export const taskService = {
   /**
    * Get employee tasks from MongoDB
    */
-  async getTasks(email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.get<ApiResponse<TaskItem[]>>(`/tasks${params}`);
+  async getTasks() {
+    return apiClient.get<ApiResponse<TaskItem[]>>('/tasks');
   },
 
   /**
@@ -19,8 +18,6 @@ export const taskService = {
     category?: TaskCategory;
     priority?: TaskPriority;
     dueDateLabel?: string;
-    employeeEmail?: string;
-    userId?: string;
   }) {
     return apiClient.post<ApiResponse<TaskItem>>('/tasks', data);
   },
@@ -28,24 +25,21 @@ export const taskService = {
   /**
    * Toggle completion state of a task in MongoDB
    */
-  async toggleTask(id: string, email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.patch<ApiResponse<TaskItem>>(`/tasks/${id}/toggle${params}`);
+  async toggleTask(id: string) {
+    return apiClient.patch<ApiResponse<TaskItem>>(`/tasks/${id}/toggle`);
   },
 
   /**
    * Delete a task from MongoDB
    */
-  async deleteTask(id: string, email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.delete<ApiResponse<null>>(`/tasks/${id}${params}`);
+  async deleteTask(id: string) {
+    return apiClient.delete<ApiResponse<null>>(`/tasks/${id}`);
   },
 
   /**
    * Get task metrics
    */
-  async getMetrics(email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
+  async getMetrics() {
     return apiClient.get<
       ApiResponse<{
         total: number;
@@ -53,7 +47,7 @@ export const taskService = {
         completed: number;
         percentage: number;
       }>
-    >(`/tasks/metrics${params}`);
+    >('/tasks/metrics');
   },
 };
 

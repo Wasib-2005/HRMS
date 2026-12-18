@@ -8,6 +8,7 @@ import { roleService } from "@/services/role.service";
 import { departmentService } from "@/services/department.service";
 import { shiftService } from "@/services/shift.service";
 import { auditLogService } from "@/services/auditLog.service";
+import { assetService } from "@/services/asset.service";
 import { AuditLogRecord } from "@/types/auditLog.types";
 import {
   LuUsers,
@@ -35,33 +36,53 @@ export default function AdminDashboard() {
   const [deletedCount, setDeletedCount] = useState(0);
   const [recentLogs, setRecentLogs] = useState<AuditLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    let active = true;
     const fetchDashboardData = async () => {
-      try {
-        const [empRes, roleRes, deptRes, shiftRes, logRes, roleBin, deptBin] =
-          await Promise.all([
-            employeeService.getAll().catch(() => ({ data: [] })),
-            roleService.getAll().catch(() => ({ data: [] })),
-            departmentService.getAll().catch(() => ({ data: [] })),
-            shiftService.getAll().catch(() => ({ data: [] })),
-            auditLogService.getAll({ limit: 5 }).catch(() => ({ data: [] })),
-            roleService.getRecycleBin().catch(() => ({ data: [] })),
-            departmentService.getRecycleBin().catch(() => ({ data: [] })),
-          ]);
+      const results = await Promise.allSettled([
+        employeeService.getAll({ limit: 1 }),
+        roleService.getAll(),
+        departmentService.getAll(),
+        shiftService.getAll(),
+        auditLogService.getAll({ limit: 5 }),
+        roleService.getRecycleBin(),
+        departmentService.getRecycleBin(),
+        shiftService.getRecycleBin(),
+        assetService.getRecycleBin(),
+      ]);
+      if (!active) return;
 
-        setTotalEmployees(empRes?.data?.length || 0);
-        setTotalRoles(roleRes?.data?.length || 0);
-        setTotalDepartments(deptRes?.data?.length || 0);
-        setTotalShifts(shiftRes?.data?.length || 0);
-        setRecentLogs(logRes?.data?.slice(0, 5) || []);
-        setDeletedCount((roleBin?.data?.length || 0) + (deptBin?.data?.length || 0));
-      } finally {
-        setLoading(false);
+      const errors: string[] = [];
+      const [employees, roles, departments, shifts, logs, roleBin, departmentBin, shiftBin, assetBin] = results;
+      if (employees.status === "fulfilled") setTotalEmployees(employees.value.pagination?.total ?? employees.value.data?.length ?? 0);
+      else errors.push(employees.reason instanceof Error ? employees.reason.message : "Unable to load employee count.");
+      if (roles.status === "fulfilled") setTotalRoles(roles.value.data?.length ?? 0);
+      else errors.push(roles.reason instanceof Error ? roles.reason.message : "Unable to load roles.");
+      if (departments.status === "fulfilled") setTotalDepartments(departments.value.data?.length ?? 0);
+      else errors.push(departments.reason instanceof Error ? departments.reason.message : "Unable to load departments.");
+      if (shifts.status === "fulfilled") setTotalShifts(shifts.value.data?.length ?? 0);
+      else errors.push(shifts.reason instanceof Error ? shifts.reason.message : "Unable to load shifts.");
+      if (logs.status === "fulfilled") setRecentLogs(logs.value.data?.slice(0, 5) ?? []);
+      else errors.push(logs.reason instanceof Error ? logs.reason.message : "Unable to load audit activity.");
+      const recycleBinResults = [roleBin, departmentBin, shiftBin, assetBin];
+      if (recycleBinResults.every((result) => result.status === "fulfilled")) {
+        setDeletedCount(recycleBinResults.reduce(
+          (sum, result) => sum + (result.status === "fulfilled" ? result.value.data?.length ?? 0 : 0),
+          0
+        ));
+      } else {
+        errors.push("Unable to load one or more recycle-bin categories.");
       }
+      setLoadError(errors.join(" "));
+      setLoading(false);
     };
 
-    fetchDashboardData();
+    void fetchDashboardData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -77,9 +98,14 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto bg-emerald-50 text-emerald-700 border border-emerald-200/80 rounded-xl px-3.5 py-1.5 text-xs font-semibold shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>System: Operational · MongoDB Atlas Connected</span>
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+            {loadError}
+          </p>
+        )}
+
+        <div className="flex items-center gap-2 self-start sm:self-auto bg-slate-50 text-slate-600 border border-slate-200/80 rounded-xl px-3.5 py-1.5 text-xs font-semibold shadow-2xs">
+          <span>Administrative workspace</span>
         </div>
       </div>
 
@@ -285,8 +311,8 @@ export default function AdminDashboard() {
 
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>Auth: Better-Auth MongoAdapter</span>
-            <span className="text-emerald-600 font-semibold flex items-center gap-1">
-              <LuCircleCheck /> All systems green
+            <span className="text-slate-500 font-semibold">
+              Signed in as {user?.name || user?.email || "Authenticated user"}
             </span>
           </div>
         </div>

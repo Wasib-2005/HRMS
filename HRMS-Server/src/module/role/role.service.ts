@@ -1,7 +1,59 @@
 import Role from './role.model.js'
 import type { RoleInterface } from './role.interface.js'
+import { PERMISSIONS_LIST } from '../../constants/permissions.constant.js'
+
+const buildPermissions = (allowed: readonly string[]) =>
+  Object.fromEntries(allowed.map(key => [key, true]))
+
+const ensureDefaultRoles = async () => {
+  const count = await Role.countDocuments()
+  if (count > 0) return
+
+  const hrPermissions = PERMISSIONS_LIST.filter(
+    p =>
+      !p.includes('Role') &&
+      !p.includes('SystemSettings') &&
+      !p.includes('RecycleBin')
+  )
+
+  const employeePermissions = [
+    'readEmployee',
+    'readDepartment',
+    'readAsset',
+    'readLeave',
+    'createLeave',
+    'readAttendance',
+    'readShift',
+    'readHoliday',
+    'readPayslip'
+  ].filter(p => (PERMISSIONS_LIST as readonly string[]).includes(p))
+
+  await Role.insertMany([
+    {
+      name: 'Admin',
+      description: 'Everything HR can do, plus user accounts and settings',
+      permissions: buildPermissions(PERMISSIONS_LIST),
+      status: 'active'
+    },
+    {
+      name: 'HR',
+      description:
+        'Employees, attendance, shifts and holidays, leave, payslips, assets, reports',
+      permissions: buildPermissions(hrPermissions),
+      status: 'active'
+    },
+    {
+      name: 'Employee',
+      description:
+        'View only: own profile, attendance, leave balance and history, payslips and assets; change own password',
+      permissions: buildPermissions(employeePermissions),
+      status: 'active'
+    }
+  ])
+}
 
 export const getAllRolesService = async (limit: number, skip: number) => {
+  await ensureDefaultRoles()
   return await Role.find().limit(limit).skip(skip)
 }
 

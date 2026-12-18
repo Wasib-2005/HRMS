@@ -5,7 +5,7 @@ export interface IAttendanceDevice {
   name: string
   ipAddress?: string
   macAddress?: string
-  location: string
+  location?: string
   protocol: 'ADMS' | 'ICLOCK' | 'REST_WEBHOOK' | 'MQTT'
   status: 'online' | 'offline' | 'inactive'
   apiKey: string
@@ -20,7 +20,7 @@ const deviceSchema = new Schema<IAttendanceDevice>(
     name: { type: String, required: true },
     ipAddress: { type: String },
     macAddress: { type: String },
-    location: { type: String, default: 'Main Office' },
+    location: { type: String },
     protocol: {
       type: String,
       enum: ['ADMS', 'ICLOCK', 'REST_WEBHOOK', 'MQTT'],

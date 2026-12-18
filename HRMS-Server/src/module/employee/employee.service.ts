@@ -1,5 +1,8 @@
 import mongoose from 'mongoose'
 import User from '../auth/user.model.js'
+import Attendance from '../attendance/attendance.model.js'
+import { LeaveBalance, LeaveRequest } from '../leave/leave.model.js'
+import { Task } from '../task/task.model.js'
 import { auth } from '../../config/auth.config.js'
 import DepartmentAssign from '../departmentAssign/departmentAssign.model.js'
 import {
@@ -231,6 +234,196 @@ export const employeeService = {
       shift: user.shift || null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt
+    }
+  },
+
+  /**
+   * Get an employee profile with all-time activity summaries and recent records
+   */
+  async getEmployeeActivity(id: string) {
+    const employee = await this.getEmployeeById(id)
+    const userId = new mongoose.Types.ObjectId(id)
+    const today = new Date().toISOString().slice(0, 10)
+
+    const [attendanceResults, leaveResults, leaveBalance, taskResults] =
+      await Promise.all([
+        Attendance.aggregate([
+          { $match: { userId } },
+          {
+            $facet: {
+              stats: [
+                {
+                  $group: {
+                    _id: null,
+                    totalDays: { $sum: 1 },
+                    presentDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'absent'] }, 0, 1]
+                      }
+                    },
+                    absentDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'absent'] }, 1, 0]
+                      }
+                    },
+                    lateDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'late'] }, 1, 0]
+                      }
+                    },
+                    halfDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'half_day'] }, 1, 0]
+                      }
+                    },
+                    undertimeDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'undertime'] }, 1, 0]
+                      }
+                    },
+                    overtimeDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'overtime'] }, 1, 0]
+                      }
+                    },
+                    onTargetDays: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'on_target'] }, 1, 0]
+                      }
+                    },
+                    totalWorkedMinutes: {
+                      $sum: { $ifNull: ['$effectiveWorkedMinutes', 0] }
+                    }
+                  }
+                }
+              ],
+              recent: [{ $sort: { date: -1 } }, { $limit: 20 }]
+            }
+          }
+        ]),
+        LeaveRequest.aggregate([
+          { $match: { employeeEmail: employee.email } },
+          {
+            $facet: {
+              stats: [
+                {
+                  $group: {
+                    _id: null,
+                    totalRequests: { $sum: 1 },
+                    requestedDays: { $sum: { $ifNull: ['$workingDays', 0] } },
+                    pending: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'PENDING'] }, 1, 0]
+                      }
+                    },
+                    approved: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'APPROVED'] }, 1, 0]
+                      }
+                    },
+                    rejected: {
+                      $sum: {
+                        $cond: [{ $eq: ['$status', 'REJECTED'] }, 1, 0]
+                      }
+                    },
+                    approvedDays: {
+                      $sum: {
+                        $cond: [
+                          { $eq: ['$status', 'APPROVED'] },
+                          { $ifNull: ['$workingDays', 0] },
+                          0
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              recent: [{ $sort: { createdAt: -1 } }, { $limit: 10 }],
+              upcomingApproved: [
+                { $match: { status: 'APPROVED', startDate: { $gt: today } } },
+                { $sort: { startDate: 1 } }
+              ]
+            }
+          }
+        ]),
+        LeaveBalance.findOne({ employeeEmail: employee.email }).lean(),
+        Task.aggregate([
+          { $match: { employeeEmail: employee.email } },
+          {
+            $group: {
+              _id: null,
+              total: { $sum: 1 },
+              completed: {
+                $sum: {
+                  $cond: [{ $eq: ['$isCompleted', true] }, 1, 0]
+                }
+              }
+            }
+          }
+        ])
+      ])
+
+    const attendance = attendanceResults[0] || { stats: [], recent: [] }
+    const leaves = leaveResults[0] || { stats: [], recent: [], upcomingApproved: [] }
+    const attendanceStats = attendance.stats[0] || {
+      totalDays: 0,
+      presentDays: 0,
+      absentDays: 0,
+      lateDays: 0,
+      halfDays: 0,
+      undertimeDays: 0,
+      overtimeDays: 0,
+      onTargetDays: 0,
+      totalWorkedMinutes: 0
+    }
+    const leaveStats = leaves.stats[0] || {
+      totalRequests: 0,
+      requestedDays: 0,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      approvedDays: 0
+    }
+    const taskStats = taskResults[0] || { total: 0, completed: 0 }
+
+    return {
+      employee,
+      stats: {
+        attendance: attendanceStats,
+        leaves: {
+          ...leaveStats,
+          balance: leaveBalance
+            ? {
+                casualRemaining: leaveBalance.casualRemaining,
+                casualTotal: leaveBalance.casualTotal,
+                medicalRemaining: leaveBalance.medicalRemaining,
+                medicalTotal: leaveBalance.medicalTotal,
+                earnedRemaining: leaveBalance.earnedRemaining,
+                earnedTotal: leaveBalance.earnedTotal
+              }
+            : null
+        },
+        tasks: {
+          total: taskStats.total,
+          completed: taskStats.completed,
+          open: taskStats.total - taskStats.completed,
+          completionRate: taskStats.total
+            ? Math.round((taskStats.completed / taskStats.total) * 100)
+            : 0
+        }
+      },
+      attendance: attendance.recent,
+      leaves: [
+        ...new Map(
+          [...leaves.recent, ...leaves.upcomingApproved].map(leave => [
+            String(leave._id),
+            leave
+          ])
+        ).values()
+      ],
+      absences: attendance.recent.filter(
+        (record: { status: string }) => record.status === 'absent'
+      )
     }
   },
 

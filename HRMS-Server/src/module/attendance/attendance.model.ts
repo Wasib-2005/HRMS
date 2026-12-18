@@ -10,7 +10,7 @@ const punchLogSchema = new Schema<IPunchLog>(
       required: true
     },
     deviceId: { type: String, required: true },
-    deviceName: { type: String, default: 'Main Terminal' },
+    deviceName: { type: String },
     verifyMode: {
       type: String,
       enum: ['FINGERPRINT', 'FACE', 'RFID_CARD', 'PASSWORD', 'MANUAL_CORRECTION'],
@@ -43,9 +43,9 @@ const attendanceSchema = new Schema<AttendanceInterface>(
     employeeCode: { type: String, index: true },
     date: { type: String, required: true, index: true }, // YYYY-MM-DD
 
-    shiftName: { type: String, default: 'Standard 09:30-18:00' },
-    scheduledStart: { type: String, default: '09:30' },
-    scheduledEnd: { type: String, default: '18:00' },
+    shiftName: { type: String },
+    scheduledStart: { type: String },
+    scheduledEnd: { type: String },
     scheduledUnpaidBreakMinutes: { type: Number, default: 30 },
     targetWorkMinutes: { type: Number, default: 480 }, // 8 hours
 

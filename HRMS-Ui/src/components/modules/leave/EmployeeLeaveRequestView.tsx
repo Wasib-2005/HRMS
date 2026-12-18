@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
   LuCalendar,
   LuChevronDown,
-  LuSearch,
   LuUpload,
   LuCheck,
   LuClock,
@@ -21,32 +20,28 @@ import {
   LeaveType,
   DurationType,
 } from "@/services/leave.service";
-
-const PEER_OPTIONS = [
-  "Ralph Edwards (Design)",
-  "Cameron Williamson (Engineering)",
-  "Devon Lane (Operations)",
-  "Kristin Watson (People)",
-];
+import { getShiftWeekday, getWeekdayName, parseDateOnly } from "@/utils/workSchedule";
 
 export default function EmployeeLeaveRequestView() {
   const { user } = useAuth();
 
   // Balance state
-  const [balance, setBalance] = useState<LeaveBalanceData>({
-    employeeEmail: user?.email || "employee@hrms.com",
-    casualRemaining: 8,
-    casualTotal: 12,
-    medicalRemaining: 6,
-    medicalTotal: 10,
-    earnedRemaining: 12,
-    earnedTotal: 18,
-  });
+  const [balance, setBalance] = useState<LeaveBalanceData | null>(null);
+  const [balanceLoading, setBalanceLoading] = useState(true);
+  const [balanceError, setBalanceError] = useState("");
+  const [workSchedule, setWorkSchedule] = useState<{
+    offDay: number | null;
+    shiftTitle: string | null;
+  } | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [scheduleError, setScheduleError] = useState("");
 
   // History modal state
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [myRequests, setMyRequests] = useState<LeaveRequestRecord[]>([]);
+  const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   // Form states
   const [leaveType, setLeaveType] = useState<LeaveType | "">("");
@@ -58,9 +53,7 @@ export default function EmployeeLeaveRequestView() {
   const [handoverPeer, setHandoverPeer] = useState<string>("");
   const [emergencyContact, setEmergencyContact] = useState<string>("");
 
-  // Peer dropdown & file input refs
-  const [showPeerDropdown, setShowPeerDropdown] = useState(false);
-  const [peerSearch, setPeerSearch] = useState("");
+  // File input ref
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Submission feedback
@@ -70,54 +63,99 @@ export default function EmployeeLeaveRequestView() {
 
   // Load balances and existing requests on mount
   useEffect(() => {
+    let active = true;
     async function loadData() {
+      setBalanceLoading(true);
+      setBalanceError("");
       try {
-        const balRes = await leaveService.getBalances(user?.email);
-        if (balRes?.data) {
-          setBalance(balRes.data);
+        const balRes = await leaveService.getBalances();
+        if (active) {
+          setBalance(balRes?.data || null);
+          if (!balRes?.data) setBalanceError("Leave balance data is unavailable.");
         }
-      } catch {
-        // Fallback default
+      } catch (error: unknown) {
+        if (active) {
+          setBalance(null);
+          setBalanceError(error instanceof Error ? error.message : "Unable to load leave balances.");
+        }
+      } finally {
+        if (active) setBalanceLoading(false);
       }
     }
-    loadData();
-  }, [user?.email]);
+    void loadData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const loadHistory = async () => {
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+
+    leaveService
+      .getWorkSchedule()
+      .then((res) => {
+        if (!active) return;
+        if (!res.data) throw new Error("Assigned shift schedule is unavailable.");
+        setWorkSchedule(res.data);
+        setScheduleError("");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setWorkSchedule(null);
+        setScheduleError(
+          error instanceof Error ? error.message : "Unable to load the assigned shift schedule.",
+        );
+      })
+      .finally(() => {
+        if (active) setScheduleLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true);
+    setHistoryError("");
     setShowHistoryModal(true);
     try {
-      const res = await leaveService.getMyRequests(user?.email);
+      const res = await leaveService.getMyRequests();
       if (res?.data) {
         setMyRequests(res.data);
       }
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setHistoryError(error instanceof Error ? error.message : "Unable to load leave requests.");
     } finally {
       setIsLoadingHistory(false);
     }
-  };
+  }, []);
 
-  // Calculate working days excluding weekends (Fri, Sat)
+  useEffect(() => {
+    const requestId = new URLSearchParams(window.location.search).get("requestId");
+    if (!requestId) return;
+    setHighlightedRequestId(requestId);
+    void loadHistory();
+  }, [loadHistory]);
+
   const calculation = useMemo(() => {
-    if (!startDate || !endDate) return null;
+    if (!startDate || !endDate || !workSchedule || !balance) return null;
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = parseDateOnly(startDate);
+    const end = parseDateOnly(endDate);
 
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+    if (!start || !end || start > end) {
       return null;
     }
 
     let workingDaysCount = 0;
-    let weekendDaysCount = 0;
+    let offDaysCount = 0;
     const cur = new Date(start);
 
     while (cur <= end) {
-      const day = cur.getDay();
-      // Friday (5) and Saturday (6) are weekend in standard Bangladesh office config
-      if (day === 5 || day === 6) {
-        weekendDaysCount++;
+      if (workSchedule.offDay === getShiftWeekday(cur)) {
+        offDaysCount++;
       } else {
         workingDaysCount++;
       }
@@ -125,10 +163,11 @@ export default function EmployeeLeaveRequestView() {
     }
 
     if (durationType === "First Half" || durationType === "Second Half") {
-      workingDaysCount = 0.5;
+      if (startDate !== endDate) return null;
+      workingDaysCount = workingDaysCount > 0 ? 0.5 : 0;
     }
 
-    let totalDeduction = workingDaysCount;
+    const totalDeduction = workingDaysCount;
     let remainingAfter = null;
 
     if (leaveType === "Casual leave") {
@@ -143,20 +182,29 @@ export default function EmployeeLeaveRequestView() {
 
     return {
       workingDaysCount,
-      weekendDaysCount,
+      offDaysCount,
       totalDeduction,
       remainingAfter,
       isExceeded: remainingAfter !== null && remainingAfter < 0,
     };
-  }, [startDate, endDate, durationType, leaveType, balance]);
+  }, [startDate, endDate, durationType, leaveType, balance, workSchedule]);
+
+  const isInvalidHalfDayRange =
+    durationType !== "Full Day" && Boolean(startDate && endDate) && startDate !== endDate;
 
   const isFormValid =
     leaveType !== "" &&
+    balance !== null &&
     startDate !== "" &&
     endDate !== "" &&
     reason.trim().length >= 10 &&
     reason.trim().length <= 500 &&
+    !scheduleLoading &&
+    !scheduleError &&
+    workSchedule !== null &&
+    !isInvalidHalfDayRange &&
     calculation !== null &&
+    calculation.totalDeduction > 0 &&
     !calculation.isExceeded;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -179,13 +227,10 @@ export default function EmployeeLeaveRequestView() {
 
     try {
       const res = await leaveService.applyLeave({
-        employeeEmail: user?.email || "employee@hrms.com",
-        employeeName: user?.name || "Rayhan Ahmed",
         leaveType: leaveType as LeaveType,
         startDate,
         endDate,
         durationType,
-        workingDays: calculation.totalDeduction,
         reason: reason.trim(),
         attachmentName: attachment ? attachment.name : undefined,
         handoverPeer: handoverPeer || undefined,
@@ -195,7 +240,7 @@ export default function EmployeeLeaveRequestView() {
       if (res?.data) {
         setSubmitSuccess(true);
         // Refresh balances
-        const balRes = await leaveService.getBalances(user?.email);
+        const balRes = await leaveService.getBalances();
         if (balRes?.data) setBalance(balRes.data);
 
         // Reset form after delay
@@ -211,16 +256,12 @@ export default function EmployeeLeaveRequestView() {
           setEmergencyContact("");
         }, 2200);
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to submit leave request.");
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to submit leave request.");
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const filteredPeers = PEER_OPTIONS.filter((p) =>
-    p.toLowerCase().includes(peerSearch.toLowerCase())
-  );
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12 select-none">
@@ -245,15 +286,20 @@ export default function EmployeeLeaveRequestView() {
       </div>
 
       {/* 2. Leave Balance Cards (3 Columns) */}
+      {balanceError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          {balanceError}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         {/* Card 1: Casual Leave */}
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Casual leave</p>
           <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-            {balance.casualRemaining} days
+            {balanceLoading ? "Loading..." : balance ? `${balance.casualRemaining} days` : "Unavailable"}
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            of {balance.casualTotal} days remaining
+            {balance ? `of ${balance.casualTotal} days total` : "Live balance unavailable"}
           </p>
         </div>
 
@@ -261,10 +307,10 @@ export default function EmployeeLeaveRequestView() {
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Medical leave</p>
           <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-            {balance.medicalRemaining} days
+            {balanceLoading ? "Loading..." : balance ? `${balance.medicalRemaining} days` : "Unavailable"}
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            of {balance.medicalTotal} days remaining
+            {balance ? `of ${balance.medicalTotal} days total` : "Live balance unavailable"}
           </p>
         </div>
 
@@ -272,10 +318,10 @@ export default function EmployeeLeaveRequestView() {
         <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Earned leave</p>
           <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 tracking-tight">
-            {balance.earnedRemaining} days
+            {balanceLoading ? "Loading..." : balance ? `${balance.earnedRemaining} days` : "Unavailable"}
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            of {balance.earnedTotal} days remaining
+            {balance ? `of ${balance.earnedTotal} days total` : "Live balance unavailable"}
           </p>
         </div>
       </div>
@@ -310,6 +356,33 @@ export default function EmployeeLeaveRequestView() {
           </div>
         )}
 
+        {scheduleError ? (
+          <div
+            role="alert"
+            className="mx-6 mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800"
+          >
+            Unable to load your assigned shift schedule: {scheduleError} Leave requests are disabled until it is available.
+          </div>
+        ) : scheduleLoading ? (
+          <p role="status" className="mx-6 mt-6 text-xs text-slate-500">
+            Loading your assigned shift schedule...
+          </p>
+        ) : workSchedule ? (
+          <p className="mx-6 mt-6 text-xs text-slate-500">
+            {workSchedule.shiftTitle
+              ? `Shift: ${workSchedule.shiftTitle} · `
+              : "No shift assigned · "}
+            Weekly off: {getWeekdayName(workSchedule.offDay)}
+            {workSchedule.offDay === null
+              ? " (all dates count as working days)"
+              : ""}
+          </p>
+        ) : null}
+
+        <p className="mx-6 mt-3 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+          Monthly limit: up to 6 working leave days. Pending and approved requests count toward this limit.
+        </p>
+
         <form onSubmit={handleSubmit}>
           {/* Main Grid: Left Form (7 cols) + Right Deduction Preview (5 cols) */}
           <div className="p-6 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -329,13 +402,13 @@ export default function EmployeeLeaveRequestView() {
                   >
                     <option value="">Select a leave type</option>
                     <option value="Casual leave">
-                      Casual leave ({balance.casualRemaining} days remaining)
+                      Casual leave ({balance?.casualRemaining ?? "—"} days remaining)
                     </option>
                     <option value="Medical leave">
-                      Medical leave ({balance.medicalRemaining} days remaining)
+                      Medical leave ({balance?.medicalRemaining ?? "—"} days remaining)
                     </option>
                     <option value="Earned leave">
-                      Earned leave ({balance.earnedRemaining} days remaining)
+                      Earned leave ({balance?.earnedRemaining ?? "—"} days remaining)
                     </option>
                     <option value="Unpaid leave">Unpaid leave (Salary deduction)</option>
                   </select>
@@ -412,6 +485,11 @@ export default function EmployeeLeaveRequestView() {
                 <p className="text-[11px] text-slate-400 mt-1.5 font-medium">
                   Half-day leave is available for a single date only.
                 </p>
+                {isInvalidHalfDayRange && (
+                  <p role="alert" className="mt-2 text-xs text-rose-600">
+                    Choose the same start and end date for a half-day request.
+                  </p>
+                )}
               </div>
 
               {/* Field 4: Reason / Notes */}
@@ -504,47 +582,17 @@ export default function EmployeeLeaveRequestView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Work Handover Peer */}
-                  <div className="relative">
+                  <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       Work handover peer (optional)
                     </label>
-                    <div
-                      onClick={() => setShowPeerDropdown(!showPeerDropdown)}
-                      className="w-full bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 flex items-center justify-between cursor-pointer hover:border-slate-300 transition shadow-2xs"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <LuSearch className="text-slate-400 text-sm shrink-0" />
-                        <span className={handoverPeer ? "text-slate-900 font-medium" : "text-slate-400"}>
-                          {handoverPeer || "Search available peers"}
-                        </span>
-                      </div>
-                      <LuChevronDown className="text-slate-400 text-xs shrink-0" />
-                    </div>
-
-                    {showPeerDropdown && (
-                      <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2 space-y-1">
-                        <input
-                          type="text"
-                          placeholder="Type to filter..."
-                          value={peerSearch}
-                          onChange={(e) => setPeerSearch(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0084f4] mb-1"
-                        />
-                        {filteredPeers.map((peer) => (
-                          <div
-                            key={peer}
-                            onClick={() => {
-                              setHandoverPeer(peer);
-                              setShowPeerDropdown(false);
-                            }}
-                            className="px-2.5 py-1.5 text-xs rounded-lg hover:bg-sky-50 hover:text-[#0084f4] cursor-pointer transition font-medium flex items-center justify-between"
-                          >
-                            <span>{peer}</span>
-                            {handoverPeer === peer && <LuCheck className="text-xs" />}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <input
+                      type="text"
+                      value={handoverPeer}
+                      onChange={(event) => setHandoverPeer(event.target.value)}
+                      placeholder="Enter colleague name"
+                      className="w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 shadow-2xs focus:border-[#0084f4] focus:outline-none"
+                    />
                   </div>
 
                   {/* Emergency Contact */}
@@ -608,9 +656,9 @@ export default function EmployeeLeaveRequestView() {
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Non-working days</span>
+                    <span className="text-slate-500">Weekly off days</span>
                     <span className="font-semibold text-slate-800">
-                      {calculation ? `${calculation.weekendDaysCount} days` : "—"}
+                      {calculation ? `${calculation.offDaysCount} days` : "—"}
                     </span>
                   </div>
 
@@ -659,6 +707,11 @@ export default function EmployeeLeaveRequestView() {
                     <LuCalendar className="text-sm shrink-0" />
                     <span>Awaiting leave type and dates</span>
                   </div>
+                )}
+                {calculation?.totalDeduction === 0 && (
+                  <p role="alert" className="pt-2 text-xs text-rose-600">
+                    The selected dates only include your shift&apos;s weekly off day.
+                  </p>
                 )}
 
                 {/* What happens next box */}
@@ -724,6 +777,8 @@ export default function EmployeeLeaveRequestView() {
               <div className="py-12 flex justify-center text-sky-500">
                 <span className="loading loading-spinner loading-md"></span>
               </div>
+            ) : historyError ? (
+              <p role="alert" className="py-8 text-center text-xs text-rose-600">{historyError}</p>
             ) : myRequests.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-xs">
                 No leave requests submitted yet.
@@ -731,7 +786,12 @@ export default function EmployeeLeaveRequestView() {
             ) : (
               <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 text-xs">
                 {myRequests.map((req) => (
-                  <div key={req._id} className="py-3.5 flex items-center justify-between">
+                  <div
+                    key={req._id}
+                    className={`py-3.5 flex items-center justify-between rounded-lg px-2 ${
+                      req._id === highlightedRequestId ? "bg-sky-50 ring-1 ring-sky-200" : ""
+                    }`}
+                  >
                     <div>
                       <p className="font-bold text-slate-900">{req.leaveType}</p>
                       <p className="text-slate-500 mt-0.5">
@@ -749,7 +809,9 @@ export default function EmployeeLeaveRequestView() {
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             : req.status === "REJECTED"
                             ? "bg-rose-50 text-rose-700 border border-rose-200"
-                            : "bg-amber-50 text-amber-700 border border-amber-200"
+                              : req.status === "CANCELLED"
+                              ? "bg-slate-100 text-slate-600 border border-slate-200"
+                              : "bg-amber-50 text-amber-700 border border-amber-200"
                         }`}
                       >
                         {req.status}

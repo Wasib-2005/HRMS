@@ -41,7 +41,6 @@ export const ROLE_OVERVIEW_MENUS: Record<AppRole, NavItem[]> = {
     { title: "Overview", href: "/dashboard", icon: LuLayoutGrid, allowedRoles: ["HR"] },
     { title: "Employees", href: "/employees", icon: LuUser, allowedRoles: ["HR"] },
     { title: "Review queue", href: "/review-queue", icon: LuSlidersHorizontal, allowedRoles: ["HR"] },
-    { title: "Time off", href: "/time-off", icon: LuCalendarX, allowedRoles: ["HR"] },
     { title: "Attendance", href: "/attendance", icon: LuCalendarCheck, allowedRoles: ["HR"] },
     { title: "Payroll", href: "/payroll", icon: LuBadgeDollarSign, allowedRoles: ["HR"] },
     { title: "Offboarding", href: "/offboarding", icon: LuPlaneTakeoff, allowedRoles: ["HR"] },

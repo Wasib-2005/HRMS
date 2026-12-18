@@ -9,16 +9,10 @@ import {
 
 export const employeeService = {
   getAll: (params?: EmployeeFilterParams) =>
-    apiClient.get<ApiResponse<EmployeeRecord[]>>("/employees", { params }).catch(() => ({
-      success: true,
-      data: [] as EmployeeRecord[],
-    })),
+    apiClient.get<ApiResponse<EmployeeRecord[]>>("/employees", { params }),
 
   getById: (id: string) =>
-    apiClient.get<ApiResponse<EmployeeRecord>>(`/employees/${id}`).catch(() => ({
-      success: false,
-      message: "Employee not found",
-    })),
+    apiClient.get<ApiResponse<EmployeeRecord>>(`/employees/${id}`),
 
   create: (data: CreateEmployeeInput) =>
     apiClient.post<ApiResponse<EmployeeRecord>>("/employees", data),

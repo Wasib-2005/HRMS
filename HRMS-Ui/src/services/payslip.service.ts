@@ -6,8 +6,8 @@ export interface PayslipRecord {
   employeeEmail: string;
   employeeName: string;
   employeeId?: string;
-  designation: string;
-  department: string;
+  designation?: string;
+  department?: string;
   periodKey: string;
   periodLabel: string;
   payDate: string;
@@ -15,9 +15,9 @@ export interface PayslipRecord {
   netTakeHome: number;
   grossEarnings: number;
   totalDeductions: number;
-  differenceVsPrev: string;
-  percentageDiff: string;
-  whatChangedSummary: string;
+  differenceVsPrev?: string;
+  percentageDiff?: string;
+  whatChangedSummary?: string;
   changes: {
     item: string;
     prevAmount: string;
@@ -25,11 +25,11 @@ export interface PayslipRecord {
     effectText: string;
     effectType: 'positive' | 'negative' | 'neutral';
   }[];
-  prevNet: string;
-  currNet: string;
-  netEffect: string;
-  formulaNote1: string;
-  formulaNote2: string;
+  prevNet?: string;
+  currNet?: string;
+  netEffect?: string;
+  formulaNote1?: string;
+  formulaNote2?: string;
   earnings: { name: string; amount: string }[];
   deductions: {
     name: string;
@@ -37,7 +37,7 @@ export interface PayslipRecord {
     calcDetails?: string[];
     subnote?: string;
   }[];
-  bankAccount: string;
+  bankAccount?: string;
   status: 'PAID' | 'PENDING';
   inquiries?: {
     senderEmail: string;
@@ -52,18 +52,16 @@ export const payslipService = {
   /**
    * Get employee payslips list from MongoDB
    */
-  async getMyPayslips(email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
-    return apiClient.get<ApiResponse<PayslipRecord[]>>(`/payslip/my-payslips${params}`);
+  async getMyPayslips() {
+    return apiClient.get<ApiResponse<PayslipRecord[]>>('/payslip/my-payslips');
   },
 
   /**
    * Get specific period payslip
    */
-  async getPayslipByPeriod(periodKey: string, email?: string) {
-    const params = email ? `?email=${encodeURIComponent(email)}` : '';
+  async getPayslipByPeriod(periodKey: string) {
     return apiClient.get<ApiResponse<PayslipRecord>>(
-      `/payslip/period/${encodeURIComponent(periodKey)}${params}`
+      `/payslip/period/${encodeURIComponent(periodKey)}`
     );
   },
 
@@ -74,7 +72,6 @@ export const payslipService = {
     periodKey: string;
     category: string;
     message: string;
-    employeeEmail?: string;
   }) {
     return apiClient.post<ApiResponse<PayslipRecord>>('/payslip/inquiry', data);
   },

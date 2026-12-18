@@ -7,8 +7,10 @@ export const taskController = {
    */
   async getTasks(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        (req.query.email as string) || (req as any).user?.email || 'employee@hrms.com';
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const tasks = await taskService.getEmployeeTasks(email);
 
       res.status(200).json({
@@ -26,9 +28,11 @@ export const taskController = {
    */
   async createTask(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        req.body.employeeEmail || (req as any).user?.email || 'employee@hrms.com';
-      const { title, category, priority, dueDateLabel, userId } = req.body;
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
+      const { title, category, priority, dueDateLabel } = req.body;
 
       if (!title || !title.trim()) {
         return res.status(400).json({
@@ -43,7 +47,7 @@ export const taskController = {
         priority,
         dueDateLabel,
         employeeEmail: email,
-        userId,
+        ...(req.userId ? { userId: req.userId } : {}),
       });
 
       res.status(201).json({
@@ -66,8 +70,10 @@ export const taskController = {
         return res.status(400).json({ success: false, message: 'Task ID is required' });
       }
 
-      const email =
-        (req.query.email as string) || (req as any).user?.email || undefined;
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const updated = await taskService.toggleTask(id, email);
 
       res.status(200).json({
@@ -90,8 +96,10 @@ export const taskController = {
         return res.status(400).json({ success: false, message: 'Task ID is required' });
       }
 
-      const email =
-        (req.query.email as string) || (req as any).user?.email || undefined;
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       await taskService.deleteTask(id, email);
 
       res.status(200).json({
@@ -108,8 +116,10 @@ export const taskController = {
    */
   async getMetrics(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        (req.query.email as string) || (req as any).user?.email || 'employee@hrms.com';
+      const email = req.userEmail;
+      if (!email) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
       const metrics = await taskService.getMetrics(email);
 
       res.status(200).json({

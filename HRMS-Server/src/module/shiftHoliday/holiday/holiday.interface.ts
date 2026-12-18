@@ -2,7 +2,6 @@ import type { Types } from 'mongoose'
 
 export interface HolidayInterface {
   titleEn: string
-  titleBn: string
   startDate: Date
   endDate: Date
   type: string

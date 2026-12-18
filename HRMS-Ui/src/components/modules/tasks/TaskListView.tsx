@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LuPlus,
   LuCalendar,
@@ -14,7 +14,7 @@ import { TaskItem, TaskPriority, TaskCategory } from "@/types/task.types";
 import { useTasks } from "@/context/TaskContext";
 
 export default function TaskListView() {
-  const { tasks, activeCount, completedCount, toggleTask, addTask } = useTasks();
+  const { tasks, activeCount, completedCount, isLoading, error, toggleTask, addTask } = useTasks();
   const [activeTab, setActiveTab] = useState<"all" | "completed">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -30,6 +30,11 @@ export default function TaskListView() {
     upcoming: false,
   });
 
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search).get("search");
+    if (search) setSearchQuery(search);
+  }, []);
+
   const toggleSection = (section: string) => {
     setCollapsedSections((prev) => ({ ...prev, [section]: !prev[section] }));
   };
@@ -38,13 +43,15 @@ export default function TaskListView() {
     toggleTask(id);
   };
 
-  const handleAddTask = (e: React.FormEvent) => {
+  const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
-    addTask(newTitle, newPriority, newCategory);
-    setNewTitle("");
-    setNewPriority("Normal");
+    const saved = await addTask(newTitle, newPriority, newCategory);
+    if (saved) {
+      setNewTitle("");
+      setNewPriority("Normal");
+    }
   };
 
   // Filtered lists
@@ -76,12 +83,22 @@ export default function TaskListView() {
         </div>
 
         <span className="text-xs sm:text-sm font-medium text-slate-600 self-start sm:self-auto">
-          Thu, 22 Oct 2026
+          {new Date().toLocaleDateString("en-US", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })}
         </span>
       </div>
 
       {/* 2. Main Card Container */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
+        {error && (
+          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">
+            {error}
+          </p>
+        )}
         {/* Top Tabs & Search Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           {/* Tabs */}
@@ -201,6 +218,13 @@ export default function TaskListView() {
 
             {/* Task Groups */}
             <div className="space-y-6 pt-2">
+              {isLoading ? (
+                <p className="py-8 text-center text-xs text-slate-400">Loading tasks...</p>
+              ) : activeTasks.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  No active tasks found.
+                </p>
+              ) : null}
               {/* SECTION 1: Overdue */}
               {overdueTasks.length > 0 && (
                 <div className="space-y-2">
@@ -217,7 +241,7 @@ export default function TaskListView() {
                       <span>Overdue</span>
                       <span className="font-normal text-slate-400">{overdueTasks.length}</span>
                     </div>
-                    <span className="text-slate-400 font-medium text-[11px]">Before 22 Oct</span>
+                    <span className="text-slate-400 font-medium text-[11px]">Past due</span>
                   </div>
 
                   {!collapsedSections.overdue && (
@@ -272,7 +296,13 @@ export default function TaskListView() {
                       <span>Today</span>
                       <span className="font-normal text-slate-400">{todayTasks.length}</span>
                     </div>
-                    <span className="text-slate-400 font-medium text-[11px]">Thu, 22 Oct</span>
+                    <span className="text-slate-400 font-medium text-[11px]">
+                      {new Date().toLocaleDateString("en-US", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </span>
                   </div>
 
                   {!collapsedSections.today && (
@@ -327,7 +357,7 @@ export default function TaskListView() {
                       <span>Upcoming</span>
                       <span className="font-normal text-slate-400">{upcomingTasks.length}</span>
                     </div>
-                    <span className="text-slate-400 font-medium text-[11px]">23–30 Oct</span>
+                    <span className="text-slate-400 font-medium text-[11px]">Scheduled</span>
                   </div>
 
                   {!collapsedSections.upcoming && (

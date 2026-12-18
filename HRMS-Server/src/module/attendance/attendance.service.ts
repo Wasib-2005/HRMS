@@ -27,6 +27,10 @@ export const attendanceService = {
       throw new Error(`Unable to resolve employee for code/id: ${payload.employeeCode || payload.userId}`)
     }
 
+    const user = await User.findById(userId).populate('shift', 'shiftTitle startAt endAt')
+    const shift = user?.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
+    const registeredDevice = await AttendanceDevice.findOne({ deviceId: payload.deviceId })
+
     // 2. Fetch or initialize today's attendance document
     let record = await Attendance.findOne({ userId, date: dateStr })
     if (!record) {
@@ -36,10 +40,9 @@ export const attendanceService = {
         date: dateStr,
         punches: [],
         breaks: [],
-        shiftName: '09:30–18:00 · On-site',
-        scheduledStart: '09:30',
-        scheduledEnd: '18:00',
-        scheduledUnpaidBreakMinutes: 30,
+        shiftName: shift?.shiftTitle,
+        scheduledStart: shift?.startAt,
+        scheduledEnd: shift?.endAt,
         targetWorkMinutes: 480
       })
     }
@@ -49,7 +52,7 @@ export const attendanceService = {
       punchTime: punchDate,
       punchType: payload.punchType,
       deviceId: payload.deviceId,
-      deviceName: payload.deviceName || 'Main Entrance Turnstile',
+      deviceName: payload.deviceName || registeredDevice?.name || payload.deviceId,
       verifyMode: payload.verifyMode || 'FINGERPRINT',
       rawPayload: payload.rawPayload,
       note: `${payload.punchType} recorded via ${payload.verifyMode}`
@@ -57,7 +60,7 @@ export const attendanceService = {
 
     record.punches.push(newPunch)
     record.lastSyncedAt = new Date()
-    record.lastDeviceName = payload.deviceName || payload.deviceId
+    record.lastDeviceName = payload.deviceName || registeredDevice?.name || payload.deviceId
 
     // 4. Update check-in and check-out timestamps
     const checkIns = record.punches
@@ -151,6 +154,27 @@ export const attendanceService = {
     return await Attendance.find({ userId })
       .sort({ date: -1 })
       .limit(limit)
+  },
+
+  /**
+   * Get an authenticated user's attendance records for a calendar month
+   */
+  async getMonthHistory(userId: string, month: string) {
+    const [yearText, monthText] = month.split('-')
+    if (!yearText || !monthText || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new Error('Month must be in YYYY-MM format')
+    }
+
+    const year = Number(yearText)
+    const monthNumber = Number(monthText)
+    const nextMonth = new Date(Date.UTC(year, monthNumber, 1))
+      .toISOString()
+      .slice(0, 7)
+
+    return Attendance.find({
+      userId,
+      date: { $gte: `${month}-01`, $lt: `${nextMonth}-01` }
+    }).sort({ date: -1 })
   },
 
   /**

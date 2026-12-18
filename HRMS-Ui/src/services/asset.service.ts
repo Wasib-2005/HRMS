@@ -26,12 +26,23 @@ export const assetService = {
   restore: (id: string) =>
     apiClient.patch<ApiResponse<AssetInterface>>(`/assets/${id}/restore`),
 
-  // Assigned to me (mock / future endpoint)
   getMyAssets: () =>
-    apiClient.get<ApiResponse<AssetAssignInterface[]>>("/assets/my-assets").catch(() => ({
-      success: true,
-      data: [] as AssetAssignInterface[],
-    })),
+    apiClient.get<ApiResponse<AssetAssignInterface[]>>("/assets/my-assets"),
+
+  getAssignments: () =>
+    apiClient.get<ApiResponse<AssetAssignInterface[]>>("/assets/assignments"),
+
+  assignAsset: (data: { asset: string; user: string; itemQty: number }) =>
+    apiClient.post<ApiResponse<AssetAssignInterface>>("/assets/assign", data),
+
+  returnAsset: (id: string) =>
+    apiClient.patch<ApiResponse<AssetAssignInterface>>(`/assets/assignments/${id}/return`),
+
+  updateAssignment: (id: string, data: { itemQty?: number; status?: string }) =>
+    apiClient.put<ApiResponse<AssetAssignInterface>>(`/assets/assignments/${id}`, data),
+
+  deleteAssignment: (id: string) =>
+    apiClient.delete<ApiResponse<AssetAssignInterface>>(`/assets/assignments/${id}`),
 };
 
 export default assetService;

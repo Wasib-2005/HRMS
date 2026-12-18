@@ -31,9 +31,10 @@ async function seed() {
     trustedOrigins: ['http://localhost:5000', 'http://localhost:3000']
   });
 
-  const email = 'admin@hrms.com';
-  const password = 'Admin@123456';
-  const name = 'Super Admin';
+  const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password, ADMIN_NAME: name } = process.env;
+  if (!email || !password || !name) {
+    throw new Error('ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_NAME must be configured.');
+  }
 
   console.log('Registering Super Admin account via Better-Auth...');
   let user = await db.collection('user').findOne({ email });

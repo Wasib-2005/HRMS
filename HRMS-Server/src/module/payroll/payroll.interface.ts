@@ -11,8 +11,8 @@ export interface IPayslipRecord {
   employeeEmail: string;
   employeeName: string;
   employeeId?: string;
-  designation: string;
-  department: string;
+  designation?: string;
+  department?: string;
   periodKey: string;
   periodLabel: string;
   payDate: string;
@@ -42,7 +42,7 @@ export interface IPayslipRecord {
     calcDetails?: string[];
     subnote?: string;
   }[];
-  bankAccount: string;
+  bankAccount?: string;
   status: 'PAID' | 'PENDING';
   inquiries: IPayrollInquiry[];
   createdAt?: Date;

@@ -9,11 +9,6 @@ const holidaySchema = new Schema<HolidayInterface>(
       trim: true,
       index: true
     },
-    titleBn: {
-      type: String,
-      required: [true, 'titleBn is required'],
-      trim: true
-    },
     startDate: {
       type: Date,
       required: [true, 'startDate is required']

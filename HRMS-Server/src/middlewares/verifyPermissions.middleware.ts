@@ -9,6 +9,14 @@ const verifyPermissions = (requiredPermissions: PermissionKey[]) => {
       return next()
     }
 
+    // HR always has read access to employee directory
+    if (
+      req?.userRole === 'HR' &&
+      requiredPermissions.every(p => p === 'readEmployeeList' || p === 'readEmployee')
+    ) {
+      return next()
+    }
+
     const userPermissions = req?.permissions || {}
     const hasPermission = requiredPermissions.every(
       permission => userPermissions[permission]

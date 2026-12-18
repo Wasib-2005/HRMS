@@ -28,9 +28,17 @@ export default function RootLayout ({
   return (
     <html
       lang='en'
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className='min-h-full flex flex-col bg-white text-slate-800'>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('hrms_theme');var r=document.documentElement;if(t==='light'){r.classList.remove('dark');}else if(t==='system'){r.classList.toggle('dark',window.matchMedia('(prefers-color-scheme: dark)').matches);}else{r.classList.add('dark');}}catch(e){}})();`,
+          }}
+        />
+      </head>
+      <body className='min-h-full flex flex-col bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100'>
         <div className='flex-1'>{children}</div>
       </body>
     </html>

@@ -26,6 +26,7 @@ type BinTab = "roles" | "departments" | "shifts" | "assets";
 export default function RecycleBinManager() {
   const [activeTab, setActiveTab] = useState<BinTab>("roles");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Deleted Data State
   const [deletedRoles, setDeletedRoles] = useState<RoleInterface[]>([]);
@@ -46,21 +47,38 @@ export default function RecycleBinManager() {
 
   const loadAllRecycleBins = async () => {
     setLoading(true);
-    try {
-      const [roleRes, deptRes, shiftRes, assetRes] = await Promise.all([
-        roleService.getRecycleBin().catch(() => ({ data: [] })),
-        departmentService.getRecycleBin().catch(() => ({ data: [] })),
-        shiftService.getRecycleBin().catch(() => ({ data: [] })),
-        assetService.getRecycleBin().catch(() => ({ data: [] })),
-      ]);
+    setLoadError("");
+    const results = await Promise.allSettled([
+      roleService.getRecycleBin(),
+      departmentService.getRecycleBin(),
+      shiftService.getRecycleBin(),
+      assetService.getRecycleBin(),
+    ]);
 
-      setDeletedRoles(roleRes?.data || []);
-      setDeletedDepartments(deptRes?.data || []);
-      setDeletedShifts(shiftRes?.data || []);
-      setDeletedAssets(assetRes?.data || []);
-    } finally {
-      setLoading(false);
+    const errors: string[] = [];
+    const [roles, departments, shifts, assets] = results;
+    if (roles.status === "fulfilled") setDeletedRoles(roles.value.data || []);
+    else {
+      setDeletedRoles([]);
+      errors.push(roles.reason instanceof Error ? roles.reason.message : "Unable to load deleted roles.");
     }
+    if (departments.status === "fulfilled") setDeletedDepartments(departments.value.data || []);
+    else {
+      setDeletedDepartments([]);
+      errors.push(departments.reason instanceof Error ? departments.reason.message : "Unable to load deleted departments.");
+    }
+    if (shifts.status === "fulfilled") setDeletedShifts(shifts.value.data || []);
+    else {
+      setDeletedShifts([]);
+      errors.push(shifts.reason instanceof Error ? shifts.reason.message : "Unable to load deleted shifts.");
+    }
+    if (assets.status === "fulfilled") setDeletedAssets(assets.value.data || []);
+    else {
+      setDeletedAssets([]);
+      errors.push(assets.reason instanceof Error ? assets.reason.message : "Unable to load deleted assets.");
+    }
+    setLoadError(errors.join(" "));
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -89,8 +107,8 @@ export default function RecycleBinManager() {
       setIsConfirmOpen(false);
       showToast(`${selectedItem.name} restored successfully!`);
       loadAllRecycleBins();
-    } catch (err: any) {
-      alert(err.message || "Failed to restore resource.");
+    } catch (error: unknown) {
+      alert(error instanceof Error ? error.message : "Failed to restore resource.");
     } finally {
       setRestoring(false);
     }
@@ -143,6 +161,12 @@ export default function RecycleBinManager() {
             Centralized recovery center for soft-deleted roles, organizational units, work schedules, and assets.
           </p>
         </div>
+
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+            {loadError}
+          </p>
+        )}
 
         <button
           onClick={loadAllRecycleBins}
@@ -209,7 +233,7 @@ export default function RecycleBinManager() {
                         {role.description || "No description provided."}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Deleted: {role.deletedAt ? new Date(role.deletedAt).toLocaleString() : "Recently"}
+                        Deleted: {role.deletedAt ? new Date(role.deletedAt).toLocaleString() : "Timestamp unavailable"}
                       </p>
                     </div>
                   </div>

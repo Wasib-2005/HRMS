@@ -19,7 +19,7 @@ export const attendanceController = {
 
       const updatedRecord = await attendanceService.recordHardwarePunch({
         deviceId,
-        deviceName: req.body.deviceName || 'Biometric Terminal',
+        deviceName: req.body.deviceName,
         employeeCode: employeeCode || biometricUserId,
         userId: req.body.userId,
         punchTime: new Date(punchTime),
@@ -62,6 +62,25 @@ export const attendanceController = {
   async getAttendanceHistory(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.userId!
+      const month = req.query.month
+      if (month !== undefined) {
+        if (
+          typeof month !== 'string' ||
+          !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Month must be in YYYY-MM format'
+          })
+        }
+
+        const history = await attendanceService.getMonthHistory(userId, month)
+        return res.status(200).json({
+          success: true,
+          data: history
+        })
+      }
+
       const limit = parseInt(req.query.limit as string) || 30
       const history = await attendanceService.getHistory(userId, limit)
 
@@ -82,7 +101,14 @@ export const attendanceController = {
       const devices = await attendanceService.getDevices()
       res.status(200).json({
         success: true,
-        data: devices
+        data: devices.map(({ deviceId, name, location, protocol, status, lastHeartbeat }) => ({
+          deviceId,
+          name,
+          location,
+          protocol,
+          status,
+          lastHeartbeat
+        }))
       })
     } catch (error) {
       next(error)

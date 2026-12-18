@@ -11,6 +11,10 @@ const userSchema = new Schema(
       type: String,
       default: 'Employee'
     },
+    mustChangePassword: {
+      type: Boolean,
+      default: true
+    },
     status: {
       type: String,
       enum: ['active', 'disabled'],

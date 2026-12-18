@@ -7,6 +7,9 @@ export const employeeController = {
    */
   async createEmployee(req: Request, res: Response, next: NextFunction) {
     try {
+      if (!req.userId || !req.userEmail || !req.userRole) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' })
+      }
       const { name, email, password, role, dept_id, shiftId, status } = req.body
 
       if (!name || !name.trim()) {
@@ -31,9 +34,9 @@ export const employeeController = {
       }
 
       const creator = {
-        id: req.userId!,
-        email: req.userEmail || req.username || 'admin@hrms.com',
-        role: req.userRole || 'Admin'
+        id: req.userId,
+        email: req.userEmail,
+        role: req.userRole
       }
 
       const newEmployee = await employeeService.createEmployee(
@@ -109,15 +112,35 @@ export const employeeController = {
   },
 
   /**
+   * Get employee profile and activity summaries
+   */
+  async getEmployeeActivity(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = req.params.id as string
+      const activity = await employeeService.getEmployeeActivity(id)
+
+      res.status(200).json({
+        success: true,
+        data: activity
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+
+  /**
    * Update employee
    */
   async updateEmployee(req: Request, res: Response, next: NextFunction) {
     try {
+      if (!req.userId || !req.userEmail || !req.userRole) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' })
+      }
       const id = req.params.id as string
       const updater = {
-        id: req.userId!,
-        email: req.userEmail || req.username || 'admin@hrms.com',
-        role: req.userRole || 'Admin'
+        id: req.userId,
+        email: req.userEmail,
+        role: req.userRole
       }
 
       const updated = await employeeService.updateEmployee(id, req.body, updater)
@@ -137,11 +160,14 @@ export const employeeController = {
    */
   async deleteEmployee(req: Request, res: Response, next: NextFunction) {
     try {
+      if (!req.userId || !req.userEmail || !req.userRole) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' })
+      }
       const id = req.params.id as string
       const deleter = {
-        id: req.userId!,
-        email: req.userEmail || req.username || 'admin@hrms.com',
-        role: req.userRole || 'Admin'
+        id: req.userId,
+        email: req.userEmail,
+        role: req.userRole
       }
 
       const result = await employeeService.deleteEmployee(id, deleter)

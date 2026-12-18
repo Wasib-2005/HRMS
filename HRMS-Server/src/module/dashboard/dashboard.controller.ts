@@ -7,9 +7,10 @@ export const dashboardController = {
    */
   async getEmployeeMetrics(req: Request, res: Response, next: NextFunction) {
     try {
-      const email =
-        (req.query.email as string) || (req as any).user?.email || 'employee@hrms.com';
-      const metrics = await dashboardService.getEmployeeDashboardMetrics(email);
+      if (!req.userId || !req.userEmail) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
+      const metrics = await dashboardService.getEmployeeDashboardMetrics(req.userId, req.userEmail);
 
       res.status(200).json({
         success: true,
