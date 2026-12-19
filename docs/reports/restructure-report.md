@@ -27,3 +27,27 @@
 | `backend/doc/API-documentation.md` + `HRMS-Server/doc/API-documentation.md` | `docs/api/API-documentation.md` | Recovered & updated from route files |
 | `CHANGELOG-FIXES.md` + `FIXES-LOG.md` | `docs/CHANGELOG.md` | Merged & originals deleted |
 | *(New)* | `docs/README.md`, `.editorconfig`, `.gitattributes`, `.nvmrc`, `HRMS-Server/.env.example`, `HRMS-Ui/.env.example`, `.github/copilot-instructions.md`, `.github/workflows/ci.yml` | Added |
+
+---
+
+## Phase 3 — Server Structure (`HRMS-Server`)
+
+All sub-steps committed individually with `npx tsc --noEmit -p HRMS-Server/tsconfig.json` passing (0 errors):
+
+- **3a (`aec0b1b`):** `src/routecontroller.ts` → `src/routes/index.ts`
+- **3b (`d497d59`):** `src/utility/` → `src/utils/`
+- **3c (`137837a`):** `src/module/` → `src/modules/`
+- **3d (`68fdd36`):** Flattened `src/modules/shiftHoliday/{holiday,shift}` → `src/modules/{holiday,shift}`
+- **3e (`c38a98e`):** Grouped `src/modules/attendance/{device.model.ts,device-key.util.ts}` → `src/modules/attendance/device/`
+
+### File Mapping Table (Phase 3)
+
+| Old Path | New Path | Commit |
+| --- | --- | --- |
+| `HRMS-Server/src/routecontroller.ts` | `HRMS-Server/src/routes/index.ts` | `aec0b1b` |
+| `HRMS-Server/src/utility/*` (8 files) | `HRMS-Server/src/utils/*` | `d497d59` |
+| `HRMS-Server/src/module/*` (all feature modules) | `HRMS-Server/src/modules/*` | `137837a` |
+| `HRMS-Server/src/modules/shiftHoliday/holiday/*` (4 files) | `HRMS-Server/src/modules/holiday/*` | `68fdd36` |
+| `HRMS-Server/src/modules/shiftHoliday/shift/*` (4 files) | `HRMS-Server/src/modules/shift/*` | `68fdd36` |
+| `HRMS-Server/src/modules/attendance/device.model.ts` | `HRMS-Server/src/modules/attendance/device/device.model.ts` | `c38a98e` |
+| `HRMS-Server/src/modules/attendance/device-key.util.ts` | `HRMS-Server/src/modules/attendance/device/device-key.util.ts` | `c38a98e` |
