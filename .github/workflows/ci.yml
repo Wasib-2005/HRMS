@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck HRMS-Server
+        run: npx tsc --noEmit -p HRMS-Server/tsconfig.json
+
+      - name: Typecheck HRMS-Ui
+        run: npx tsc --noEmit -p HRMS-Ui/tsconfig.json
+
+      - name: Lint HRMS-Ui
+        run: npm run lint -w HRMS-Ui
