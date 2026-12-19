@@ -2,6 +2,8 @@
 
 HRMS is a full-stack Human Resources Management System for managing employees, roles and permissions, departments, attendance, shifts, holidays, leave policies and requests, payroll and payslips, company assets, resignations, offboarding, reports, audit logs, and recycle-bin recovery.
 
+**Live demo:** [Open HRMS](https://hrms-ui-n9bk.onrender.com/login?redirect=%2Fdashboard)
+
 ## Project structure (what is what)
 
 ```text
