@@ -1,9 +1,9 @@
 import type { NextFunction, Request, Response } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { auth } from '../config/auth.config.js'
-import User from '../module/auth/user.model.js'
+import User from '../modules/auth/user.model.js'
 import { normalizeRolePermissions } from '../constants/permissions.constant.js'
-import { getRoleAuthorizationData } from '../module/role/role.service.js'
+import { getRoleAuthorizationData } from '../modules/role/role.service.js'
 
 export const verifyUserMiddleware = async (
   req: Request,

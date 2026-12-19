@@ -1,5 +1,5 @@
 ﻿import type { NextFunction, Request, Response } from 'express'
-import { AuditLog } from '../module/auditLog/auditLog.model.js'
+import { AuditLog } from '../modules/auditLog/auditLog.model.js'
 import { logger } from '../utils/logger.js'
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])

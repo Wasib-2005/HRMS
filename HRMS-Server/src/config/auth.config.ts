@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api'
 import { MongoClient } from 'mongodb'
 import { mongodbAdapter } from '@better-auth/mongo-adapter'
 import { envConfig } from './env.config.js'
-import User from '../module/auth/user.model.js'
+import User from '../modules/auth/user.model.js'
 
 const mongoURI = process.env.MONGO_URI || envConfig.mongoUri
 if (!mongoURI) {
