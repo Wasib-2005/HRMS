@@ -51,3 +51,22 @@ All sub-steps committed individually with `npx tsc --noEmit -p HRMS-Server/tscon
 | `HRMS-Server/src/modules/shiftHoliday/shift/*` (4 files) | `HRMS-Server/src/modules/shift/*` | `68fdd36` |
 | `HRMS-Server/src/modules/attendance/device.model.ts` | `HRMS-Server/src/modules/attendance/device/device.model.ts` | `c38a98e` |
 | `HRMS-Server/src/modules/attendance/device-key.util.ts` | `HRMS-Server/src/modules/attendance/device/device-key.util.ts` | `c38a98e` |
+
+---
+
+## Phase 4 — UI Structure (`HRMS-Ui`)
+
+- **4a (`e5f0154`):** Renamed `src/components/common/` → `src/components/ui/`, updated all imports, and added `src/components/ui/index.ts`.
+- **4b (`12ba587`):** Extracted Bangla translation dictionary from `src/context/LanguageContext.tsx` into `src/locales/bn.ts` (static import, `t()` and `localStorage` key unchanged).
+- **4c (`67e7ec2`):** Split `src/components/modules/employees/EmployeeTable.tsx` into `EmployeeTable/{index.tsx, EmployeeRow.tsx, EmployeeFilters.tsx, EmployeeForm.tsx}`.
+- **4d (Naming check):** All components are `PascalCase.tsx`, hooks are `useXxx.ts`, types are `xxx.types.ts`. Only `src/services/api.client.ts` does not match `xxx.service.ts` (shared HTTP client with >3 importers; kept as-is).
+- **4e (Circular import check):** 0 circular imports between `services/`, `context/`, and `hooks/` (only one-way `TaskContext.tsx` → `task.service.ts`).
+- **Follow-up (not split in Phase 4):** `EmployeeLeaveRequestView.tsx` (982 lines) and `AssetTable.tsx` (598 lines) remain candidates for future splitting.
+
+### File Mapping Table (Phase 4)
+
+| Old Path | New Path | Commit |
+| --- | --- | --- |
+| `HRMS-Ui/src/components/common/*` (6 files) | `HRMS-Ui/src/components/ui/*` + `index.ts` | `e5f0154` |
+| `HRMS-Ui/src/context/LanguageContext.tsx` (dictionary) | `HRMS-Ui/src/locales/bn.ts` | `12ba587` |
+| `HRMS-Ui/src/components/modules/employees/EmployeeTable.tsx` | `HRMS-Ui/src/components/modules/employees/EmployeeTable/{index.tsx,EmployeeRow.tsx,EmployeeFilters.tsx,EmployeeForm.tsx}` | `67e7ec2` |
