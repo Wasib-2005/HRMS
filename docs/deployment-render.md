@@ -37,14 +37,22 @@ curl --fail-with-body -X POST "https://hrms-api.onrender.com/api/setup-admin" \
 Replace the placeholders locally and use a password that meets the API's
 password policy. The endpoint can only be used once.
 
-The Blueprint sets the public URLs to `https://hrms-api.onrender.com` and
-`https://hrms-ui.onrender.com`. If Render assigns different URLs, update:
+The Blueprint expects the public URLs `https://hrms-api.onrender.com` and
+`https://hrms-ui-n9bk.onrender.com`. If Render assigns different URLs, update:
 
 - On `hrms-api`, set `BETTER_AUTH_URL` to the API's HTTPS origin and
-  `ALLOW_ORIGIN` to the UI's HTTPS origin.
+  `ALLOW_ORIGIN` to the UI's HTTPS origin (exactly, without a trailing path).
 - On `hrms-ui`, set `NEXT_PUBLIC_API_URL` to the API's HTTPS origin, without an
   `/api` path, then rebuild and deploy the UI. This value is embedded in the
   browser bundle at build time.
+
+After changing `ALLOW_ORIGIN`, redeploy the API. Verify
+`https://hrms-api.onrender.com/api/health` returns the HRMS JSON health response
+before testing sign-in. A `404 Cannot GET /api/health` response means the API
+service is not running this repository's API build; check that it is linked to
+the correct repository and branch and uses the `render.yaml` build/start
+commands. The HRMS API responds to allowed browser origins with that exact
+origin and `Access-Control-Allow-Credentials: true`, not `*`.
 
 ## MongoDB network access
 

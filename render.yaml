@@ -15,7 +15,7 @@ services:
       - key: PRODUCTION
         value: "true"
       - key: ALLOW_ORIGIN
-        value: https://hrms-ui.onrender.com
+        value: https://hrms-ui-n9bk.onrender.com
       - key: LOG_LEVEL
         value: info
       - key: TIMEZONE
