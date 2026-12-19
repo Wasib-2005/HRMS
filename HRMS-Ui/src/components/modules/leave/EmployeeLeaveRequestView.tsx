@@ -200,8 +200,10 @@ export default function EmployeeLeaveRequestView() {
   useEffect(() => {
     const requestId = new URLSearchParams(window.location.search).get("requestId");
     if (!requestId) return;
-    setHighlightedRequestId(requestId);
-    void loadHistory();
+    void Promise.resolve().then(() => {
+      setHighlightedRequestId(requestId);
+      void loadHistory();
+    });
   }, [loadHistory]);
 
   const selectedLeaveType = leavePolicy?.leaveTypes.find(

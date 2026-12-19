@@ -55,7 +55,7 @@ export default function RoleTable() {
   };
 
   useEffect(() => {
-    loadRolePermissions();
+    void Promise.resolve().then(loadRolePermissions);
   }, []);
 
   const columns: Column<RoleInterface>[] = [
@@ -458,7 +458,7 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
   };
 
   useEffect(() => {
-    loadEmployees();
+    void Promise.resolve().then(loadEmployees);
   }, []);
 
   const openRoleModal = (employee: EmployeeRecord) => {
@@ -482,11 +482,11 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
       await employeeService.update(selectedEmployee._id, { role: selectedRole });
       setIsAssignOpen(false);
       await loadEmployees();
-    } catch (updateError: any) {
+    } catch (updateError: unknown) {
       setError(
-        updateError?.response?.data?.message ||
-          updateError?.message ||
-          "Failed to change employee role.",
+        updateError instanceof Error
+          ? updateError.message
+          : "Failed to change employee role.",
       );
     } finally {
       setSubmitting(false);

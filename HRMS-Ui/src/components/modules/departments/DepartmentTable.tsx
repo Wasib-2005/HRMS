@@ -5,7 +5,11 @@ import { departmentService } from "@/services/department.service";
 import employeeService from "@/services/employee.service";
 import apiClient from "@/services/api.client";
 import { ApiResponse } from "@/types/api.types";
-import { DepartmentInterface } from "@/types/department.types";
+import {
+  DepartmentAssignInterface,
+  DepartmentInterface,
+} from "@/types/department.types";
+import { EmployeeRecord } from "@/types/employee.types";
 import DataTable, { Column } from "@/components/ui/DataTable";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import Badge from "@/components/ui/Badge";
@@ -112,7 +116,12 @@ export default function DepartmentTable() {
     setSubmitting(true);
     setFormError("");
     try {
-      const payload: any = {
+      const payload: {
+        name: string;
+        description: string;
+        dept_id?: string;
+        status: DepartmentInterface["status"];
+      } = {
         name: deptName.trim(),
         description: deptDesc.trim(),
         status: deptStatus,
@@ -132,9 +141,9 @@ export default function DepartmentTable() {
       setEditingDeptId(null);
       setIsModalOpen(false);
       await loadData();
-    } catch (err: any) {
+    } catch (error: unknown) {
       setFormError(
-        err?.response?.data?.message || err?.message || "Failed to save department."
+        error instanceof Error ? error.message : "Failed to save department.",
       );
     } finally {
       setSubmitting(false);
@@ -263,8 +272,8 @@ function DepartmentAssignmentsSection({
   departments: DepartmentInterface[];
 }) {
   const { t } = useLanguage();
-  const [assignments, setAssignments] = useState<any[]>([]);
-  const [employees, setEmployees] = useState<any[]>([]);
+  const [assignments, setAssignments] = useState<DepartmentAssignInterface[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [editingAssignId, setEditingAssignId] = useState<string | null>(null);
@@ -277,12 +286,11 @@ function DepartmentAssignmentsSection({
     setLoading(true);
     try {
       const [assignRes, empRes] = await Promise.all([
-        apiClient.get<ApiResponse<any[]>>("/department-assign"),
+        apiClient.get<ApiResponse<DepartmentAssignInterface[]>>("/department-assign"),
         employeeService.getAll(),
       ]);
       setAssignments(assignRes.data || []);
-      const empList = (empRes.data || []) as any[];
-      setEmployees(empList);
+      setEmployees(empRes.data || []);
       setError("");
     } catch (loadError: unknown) {
       setError(
@@ -294,7 +302,7 @@ function DepartmentAssignmentsSection({
   };
 
   useEffect(() => {
-    loadAssignments();
+    void Promise.resolve().then(loadAssignments);
   }, [departments.length]);
 
   const handleAssign = async (e: React.FormEvent) => {
@@ -315,28 +323,37 @@ function DepartmentAssignmentsSection({
       setEditingAssignId(null);
       setIsAssignOpen(false);
       await loadAssignments();
-    } catch (err: any) {
+    } catch (error: unknown) {
       setError(
-        err?.response?.data?.message || err?.message || "Failed to assign department."
+        error instanceof Error ? error.message : "Failed to assign department.",
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const assignColumns: Column<any>[] = [
+  const assignColumns: Column<DepartmentAssignInterface>[] = [
     {
       header: t("Employee"),
       cell: (row) => {
-        const u = row.userId || row.user || {};
-        return <span className="font-medium text-slate-900">{u.name || u.email || t("Employee")}</span>;
+        const employee = typeof row.user === "string" ? null : row.user;
+        const name =
+          typeof row.user === "string"
+            ? row.user
+            : employee?.name || employee?.email;
+        return <span className="font-medium text-slate-900">{name || t("Employee")}</span>;
       },
     },
     {
       header: t("Department"),
       cell: (row) => {
-        const d = row.departmentId || row.department || {};
-        return <span className="text-slate-700">{d.name || t("Department")}</span>;
+        const department =
+          typeof row.department === "string" ? null : row.department;
+        const name =
+          typeof row.department === "string"
+            ? row.department
+            : department?.name;
+        return <span className="text-slate-700">{name || t("Department")}</span>;
       },
     },
     {
@@ -352,10 +369,14 @@ function DepartmentAssignmentsSection({
               type="button"
               onClick={() => {
                 setEditingAssignId(row._id);
-                const d = row.departmentId || row.department || {};
-                const u = row.userId || row.user || {};
-                setSelectedDept(d._id || row.dept_id || "");
-                setSelectedUser(u._id || row.userId || "");
+                setSelectedDept(
+                  typeof row.department === "string"
+                    ? row.department
+                    : row.department._id || row.dept_id || "",
+                );
+                setSelectedUser(
+                  typeof row.user === "string" ? row.user : row.user._id,
+                );
                 setError("");
                 setIsAssignOpen(true);
               }}

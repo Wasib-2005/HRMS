@@ -55,7 +55,7 @@ export function useInfiniteData<T>(
   );
 
   useEffect(() => {
-    void loadPage(true);
+    void Promise.resolve().then(() => loadPage(true));
   }, [loadPage]);
 
   const reload = useCallback(() => loadPage(true), [loadPage]);

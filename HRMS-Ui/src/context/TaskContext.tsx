@@ -93,7 +93,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void loadTasksFromBackend();
+    void Promise.resolve().then(() => loadTasksFromBackend());
   }, [loadTasksFromBackend]);
 
   const loadMoreTasks = useCallback(async () => {

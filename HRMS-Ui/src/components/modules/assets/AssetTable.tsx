@@ -64,7 +64,7 @@ export default function AssetTable({ myAssetsOnly = false }: AssetTableProps) {
           .filter((assignment) => {
             const id =
               typeof assignment.asset === "object" && assignment.asset !== null
-                ? (assignment.asset as any)._id
+                ? assignment.asset._id
                 : assignment.asset;
             return id === assetId && assignment.status !== "returned";
           })
@@ -215,9 +215,9 @@ export default function AssetTable({ myAssetsOnly = false }: AssetTableProps) {
       setEditingAssetId(null);
       setIsModalOpen(false);
       await loadAssets();
-    } catch (err: any) {
+    } catch (error: unknown) {
       setFormError(
-        err?.response?.data?.message || err?.message || "Failed to save asset."
+        error instanceof Error ? error.message : "Failed to save asset.",
       );
     } finally {
       setSubmitting(false);
@@ -407,8 +407,12 @@ function AssetAssignmentsSection({
       });
       setIsAssignOpen(false);
       await Promise.all([loadAssignments(), onRefreshAssets()]);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || "Failed to assign asset.");
+    } catch (assignmentError: unknown) {
+      setError(
+        assignmentError instanceof Error
+          ? assignmentError.message
+          : "Failed to assign asset.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -418,15 +422,19 @@ function AssetAssignmentsSection({
     {
       header: t("Asset"),
       cell: (row) => {
-        const a = row.asset as any;
-        return <span className="font-medium text-slate-900">{a?.assetName || a || "Asset"}</span>;
+        const assetName =
+          typeof row.asset === "string" ? row.asset : row.asset.assetName;
+        return <span className="font-medium text-slate-900">{assetName || "Asset"}</span>;
       },
     },
     {
       header: t("Assigned To"),
       cell: (row) => {
-        const u = row.user as any;
-        return <span className="text-slate-700">{u?.name || u?.email || u || "User"}</span>;
+        const userName =
+          typeof row.user === "string"
+            ? row.user
+            : row.user.name || row.user.email;
+        return <span className="text-slate-700">{userName || "User"}</span>;
       },
     },
     {

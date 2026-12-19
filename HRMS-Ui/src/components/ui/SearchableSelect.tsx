@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 export interface SearchableSelectOption {
   value: string;
@@ -26,12 +26,19 @@ export default function SearchableSelect({
   required,
   disabled,
 }: SearchableSelectProps) {
-  const [query, setQuery] = useState("");
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label || "";
+  const [queryState, setQueryState] = useState({
+    value,
+    label: selectedLabel,
+    query: selectedLabel,
+  });
+  let query = queryState.query;
+  if (queryState.value !== value || queryState.label !== selectedLabel) {
+    query = selectedLabel;
+    setQueryState({ value, label: selectedLabel, query: selectedLabel });
+  }
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    setQuery(options.find((option) => option.value === value)?.label || "");
-  }, [value, options]);
 
   const filteredOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -55,7 +62,7 @@ export default function SearchableSelect({
         onFocus={() => setOpen(true)}
         onChange={(event) => {
           const nextQuery = event.target.value;
-          setQuery(nextQuery);
+          setQueryState({ value, label: selectedLabel, query: nextQuery });
           setOpen(true);
           const exactMatch = options.find(
             (option) =>
@@ -77,7 +84,11 @@ export default function SearchableSelect({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   onChange(option.value);
-                  setQuery(option.label);
+                  setQueryState({
+                    value: option.value,
+                    label: option.label,
+                    query: option.label,
+                  });
                   setOpen(false);
                 }}
                 className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"

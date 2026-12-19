@@ -13,11 +13,14 @@ import {
 import { TaskItem, TaskPriority, TaskCategory } from "@/types/task.types";
 import { useTasks } from "@/context/TaskContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useLocationSearch } from "@/hooks/useLocationSearch";
 
 export default function TaskListView() {
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : "en-US";
   const numberFormat = new Intl.NumberFormat(locale);
+  const locationSearch = useLocationSearch();
+  const initialSearch = new URLSearchParams(locationSearch).get("search") ?? "";
   const {
     tasks,
     activeCount,
@@ -32,7 +35,8 @@ export default function TaskListView() {
     addTask,
   } = useTasks();
   const [activeTab, setActiveTab] = useState<"all" | "completed">("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQueryOverride, setSearchQueryOverride] = useState<string | null>(null);
+  const searchQuery = searchQueryOverride ?? initialSearch;
   const lastLoadedSearch = useRef("");
 
   // New task form state
@@ -46,11 +50,6 @@ export default function TaskListView() {
     today: false,
     upcoming: false,
   });
-
-  useEffect(() => {
-    const search = new URLSearchParams(window.location.search).get("search");
-    if (search) setSearchQuery(search);
-  }, []);
 
   useEffect(() => {
     const search = searchQuery.trim();
@@ -179,7 +178,7 @@ export default function TaskListView() {
               placeholder={t("Find a task")}
               maxLength={80}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQueryOverride(e.target.value)}
               className="w-full bg-white border border-slate-200/90 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-sky-500 transition shadow-2xs"
             />
           </div>

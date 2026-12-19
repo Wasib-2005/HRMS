@@ -47,7 +47,7 @@ export function useAuth() {
   }, []);
 
   useEffect(() => {
-    fetchUser();
+    void Promise.resolve().then(fetchUser);
   }, [fetchUser]);
 
   const isAdmin = roleName === "Admin";

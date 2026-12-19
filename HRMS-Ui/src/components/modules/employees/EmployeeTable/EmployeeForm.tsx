@@ -208,7 +208,10 @@ export default function EmployeeForm({
               <select
                 value={formData.status}
                 onChange={(e) =>
-                  setFormData({ ...formData, status: e.target.value as any })
+                  setFormData({
+                    ...formData,
+                    status: e.target.value as CreateEmployeeInput["status"],
+                  })
                 }
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
@@ -333,7 +336,10 @@ export default function EmployeeForm({
               <select
                 value={formData.status}
                 onChange={(e) =>
-                  setFormData({ ...formData, status: e.target.value as any })
+                  setFormData({
+                    ...formData,
+                    status: e.target.value as CreateEmployeeInput["status"],
+                  })
                 }
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >

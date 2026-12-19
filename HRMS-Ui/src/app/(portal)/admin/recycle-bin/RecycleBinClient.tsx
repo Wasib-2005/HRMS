@@ -22,7 +22,6 @@ export default function RecycleBinPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const loadItems = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await recycleBinService.getAll(filter || undefined);
       setItems(res.data ?? []);
@@ -37,7 +36,7 @@ export default function RecycleBinPage() {
   }, [filter]);
 
   useEffect(() => {
-    loadItems();
+    void Promise.resolve().then(loadItems);
   }, [loadItems]);
 
   const handleRestore = async (item: RecycleBinItem) => {
@@ -85,7 +84,10 @@ export default function RecycleBinPage() {
 
           <select
             value={filter}
-            onChange={(e) => setFilter(e.target.value as RecycleBinEntityType | "")}
+            onChange={(e) => {
+              setLoading(true);
+              setFilter(e.target.value as RecycleBinEntityType | "");
+            }}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
           >
             <option value="">All Types</option>

@@ -110,9 +110,16 @@ export default function EmployeeDashboard() {
   const [approvedLeaveData, setApprovedLeaveData] = useState<{ month: string; requests: LeaveRequestRecord[] } | null>(null);
   const [calendarErrorData, setCalendarErrorData] = useState<{ month: string; message: string } | null>(null);
   const [leaveErrorData, setLeaveErrorData] = useState<{ month: string; message: string } | null>(null);
-  const [workSchedule, setWorkSchedule] = useState<{ offDay: number | null; shiftTitle: string | null } | null>(null);
-  const [scheduleError, setScheduleError] = useState("");
-  const [isLoadingSchedule, setIsLoadingSchedule] = useState(true);
+  const [scheduleState, setScheduleState] = useState<{
+    userId: string | undefined;
+    workSchedule: { offDay: number | null; shiftTitle: string | null } | null;
+    error: string;
+  } | null>(null);
+  const currentScheduleState =
+    scheduleState && scheduleState.userId === user?.id ? scheduleState : null;
+  const workSchedule = currentScheduleState?.workSchedule ?? null;
+  const scheduleError = currentScheduleState?.error ?? "";
+  const isLoadingSchedule = currentScheduleState === null;
 
   const monthKey = `${visibleMonth.getFullYear()}-${String(visibleMonth.getMonth() + 1).padStart(2, "0")}`;
   const calendarAttendance = calendarData?.month === monthKey ? calendarData.records : [];
@@ -203,22 +210,21 @@ export default function EmployeeDashboard() {
 
   useEffect(() => {
     let active = true;
-    setIsLoadingSchedule(true);
+    const userId = user?.id;
     leaveService.getWorkSchedule()
       .then((response) => {
         if (!active) return;
         if (!response.data) throw new Error("Assigned shift schedule is unavailable.");
-        setWorkSchedule(response.data);
-        setScheduleError("");
+        setScheduleState({ userId, workSchedule: response.data, error: "" });
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setWorkSchedule(null);
-        setScheduleError(error instanceof Error ? error.message : "Unable to load the assigned shift schedule.");
+        setScheduleState({
+          userId,
+          workSchedule: null,
+          error: error instanceof Error ? error.message : "Unable to load the assigned shift schedule.",
+        });
       })
-      .finally(() => {
-        if (active) setIsLoadingSchedule(false);
-      });
     return () => {
       active = false;
     };

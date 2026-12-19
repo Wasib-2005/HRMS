@@ -153,15 +153,6 @@ export default function ReviewQueuePage() {
     window.dispatchEvent(new Event(REVIEW_QUEUE_SEEN_EVENT));
   }, []);
 
-  useEffect(() => {
-    if (loadError) {
-      setMessage({
-        type: "error",
-        text: `${t("Failed to load the review queue. Check your HR or Admin access.")} ${loadError}`,
-      });
-    }
-  }, [loadError, t]);
-
   const handleAction = async (
     item: ReviewQueueItem,
     action: "approved" | "rejected"
@@ -186,6 +177,13 @@ export default function ReviewQueuePage() {
       setBusyId(null);
     }
   };
+
+  const displayMessage = loadError
+    ? {
+        type: "error" as const,
+        text: `${t("Failed to load the review queue. Check your HR or Admin access.")} ${loadError}`,
+      }
+    : message;
 
   return (
     <>
@@ -286,17 +284,17 @@ export default function ReviewQueuePage() {
           </p>
         )}
 
-        {message && (
+        {displayMessage && (
           <div
-            role={message.type === "error" ? "alert" : "status"}
+            role={displayMessage.type === "error" ? "alert" : "status"}
             aria-live="polite"
             className={`px-4 py-3 rounded-xl text-sm border ${
-              message.type === "success"
+              displayMessage.type === "success"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-700"
                 : "bg-red-50 border-red-200 text-red-700"
             }`}
           >
-            {message.text}
+            {displayMessage.text}
           </div>
         )}
 

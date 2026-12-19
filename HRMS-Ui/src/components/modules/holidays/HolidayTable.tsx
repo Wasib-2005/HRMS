@@ -102,8 +102,8 @@ export default function HolidayTable() {
 
   const openEditHoliday = (holiday: HolidayInterface) => {
     setEditingHolidayId(holiday._id);
-    setTitleEn((holiday as any).titleEn || (holiday as any).title || "");
-    setType((holiday as any).type || "national");
+    setTitleEn(holiday.titleEn || "");
+    setType(holiday.type || "national");
     setStartDate(new Date(holiday.startDate).toISOString().slice(0, 10));
     setEndDate(new Date(holiday.endDate).toISOString().slice(0, 10));
     setNotes(holiday.notes || "");
@@ -127,7 +127,7 @@ export default function HolidayTable() {
         startDate,
         endDate,
         notes: notes.trim(),
-      } as any;
+      };
       if (editingHolidayId) {
         await holidayService.update(editingHolidayId, payload);
       } else {
@@ -141,9 +141,9 @@ export default function HolidayTable() {
       setEditingHolidayId(null);
       setIsModalOpen(false);
       await loadHolidays();
-    } catch (err: any) {
+    } catch (error: unknown) {
       setFormError(
-        err?.response?.data?.message || err?.message || "Failed to save holiday."
+        error instanceof Error ? error.message : "Failed to save holiday.",
       );
     } finally {
       setSubmitting(false);

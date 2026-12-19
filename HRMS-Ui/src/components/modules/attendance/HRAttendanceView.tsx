@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   LuUsers,
   LuCalendarCheck,
@@ -15,6 +15,7 @@ import {
 import { attendanceService, AttendanceRosterRecord } from "@/services/attendance.service";
 import type { AttendanceDevice } from "@/types/attendance.types";
 import { useLanguage } from "@/context/LanguageContext";
+import { useLocationSearch } from "@/hooks/useLocationSearch";
 
 function formatTime(value: string | null, locale?: string) {
   if (!value) return "—";
@@ -36,15 +37,16 @@ function statusLabel(status: string, t: (value: string) => string) {
 export default function HRAttendanceView() {
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : undefined;
-  const [search, setSearch] = useState("");
+  const locationSearch = useLocationSearch();
+  const initialSearch = new URLSearchParams(locationSearch).get("search") ?? "";
+  const [searchOverride, setSearchOverride] = useState<string | null>(null);
+  const search = searchOverride ?? initialSearch;
   const [roster, setRoster] = useState<AttendanceRosterRecord[]>([]);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadData = async () => {
-    setIsLoading(true);
-    setError("");
+  const loadData = useCallback(async () => {
     const [rosterResult, deviceResult] = await Promise.allSettled([
       attendanceService.getRoster(),
       attendanceService.getDevices(),
@@ -66,16 +68,11 @@ export default function HRAttendanceView() {
     }
     setError(errors.join(" "));
     setIsLoading(false);
-  };
-
-  useEffect(() => {
-    void loadData();
   }, []);
 
   useEffect(() => {
-    const search = new URLSearchParams(window.location.search).get("search");
-    if (search) setSearch(search);
-  }, []);
+    void Promise.resolve().then(loadData);
+  }, [loadData]);
 
   const filteredRoster = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -101,7 +98,11 @@ export default function HRAttendanceView() {
         </div>
         <button
           type="button"
-          onClick={() => void loadData()}
+          onClick={() => {
+            setIsLoading(true);
+            setError("");
+            void loadData();
+          }}
           disabled={isLoading}
           className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50 sm:self-auto"
         >
@@ -145,7 +146,7 @@ export default function HRAttendanceView() {
               type="search"
               placeholder={t("Search employees")}
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => setSearchOverride(event.target.value)}
               className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-sky-500"
             />
           </label>

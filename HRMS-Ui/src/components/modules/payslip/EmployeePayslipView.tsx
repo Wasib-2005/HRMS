@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { LuDownload, LuFileText, LuSend, LuShieldCheck, LuX } from "react-icons/lu";
 import { payslipService, PayslipRecord } from "@/services/payslip.service";
@@ -19,7 +19,7 @@ export default function EmployeePayslipView() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : undefined;
-  const [selectedPeriod, setSelectedPeriod] = useState("");
+  const [selectedPeriodOverride, setSelectedPeriodOverride] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [showQuestionModal, setShowQuestionModal] = useState(false);
   const [questionCategory, setQuestionCategory] = useState("Other");
@@ -42,13 +42,11 @@ export default function EmployeePayslipView() {
     loadMore,
   } = useInfiniteData<PayslipRecord>(fetchPayslipPage);
 
-  useEffect(() => {
-    setSelectedPeriod((current) =>
-      payslips.some((record) => record.periodKey === current)
-        ? current
-        : payslips[0]?.periodKey || ""
-    );
-  }, [payslips]);
+  const selectedPeriod =
+    selectedPeriodOverride &&
+    payslips.some((record) => record.periodKey === selectedPeriodOverride)
+      ? selectedPeriodOverride
+      : payslips[0]?.periodKey || "";
 
   const currentPay = payslips.find((payslip) => payslip.periodKey === selectedPeriod);
   const employeeFullName = user?.name || currentPay?.employeeName || "";
@@ -154,7 +152,7 @@ export default function EmployeePayslipView() {
           {t("Statement period")}
           <select
             value={currentPay.periodKey}
-            onChange={(event) => setSelectedPeriod(event.target.value)}
+            onChange={(event) => setSelectedPeriodOverride(event.target.value)}
             className="mt-1 block min-w-48 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
           >
             {payslips.map((payslip) => (

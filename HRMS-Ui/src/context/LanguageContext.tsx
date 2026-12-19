@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { bn } from "@/locales/bn";
 
 export type Language = "en" | "bn";
@@ -17,28 +24,42 @@ interface LanguageContextValue {
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
+const LANGUAGE_CHANGED_EVENT = "hrms-language-changed";
+
+const subscribeToLanguage = (onChange: () => void) => {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(LANGUAGE_CHANGED_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(LANGUAGE_CHANGED_EVENT, onChange);
+  };
+};
+
+const getLanguageSnapshot = (): Language =>
+  localStorage.getItem("hrms_lang") === "bn" ? "bn" : "en";
+
+const getServerLanguageSnapshot = (): Language => "en";
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>("en");
-
-  useEffect(() => {
-    const saved = localStorage.getItem("hrms_lang");
-    const initial: Language = saved === "bn" ? "bn" : "en";
-    setLanguageState(initial);
-    document.documentElement.lang = initial;
+  const language = useSyncExternalStore(
+    subscribeToLanguage,
+    getLanguageSnapshot,
+    getServerLanguageSnapshot,
+  );
+  const setLanguage = useCallback((next: Language) => {
+    localStorage.setItem("hrms_lang", next);
+    window.dispatchEvent(new Event(LANGUAGE_CHANGED_EVENT));
   }, []);
 
-  const setLanguage = (next: Language) => {
-    setLanguageState(next);
-    localStorage.setItem("hrms_lang", next);
-    document.documentElement.lang = next;
-  };
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   const value = useMemo<LanguageContextValue>(() => ({
     language,
     setLanguage,
     t: (text: string) => language === "bn" ? translations.bn[text] ?? text : text,
-  }), [language]);
+  }), [language, setLanguage]);
 
   return (
     <LanguageContext.Provider value={value}>

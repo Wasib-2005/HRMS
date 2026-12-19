@@ -6,6 +6,7 @@ import { LuCalendarDays, LuCalendarPlus, LuClock, LuRefreshCw } from "react-icon
 import { attendanceService } from "@/services/attendance.service";
 import type { AttendanceRecord, IPunchLog, PunchType } from "@/types/attendance.types";
 import { useLanguage } from "@/context/LanguageContext";
+import { useLocationSearch } from "@/hooks/useLocationSearch";
 import LiveAttendanceClock from "./LiveAttendanceClock";
 
 function formatTime(value?: string, locale?: string) {
@@ -40,8 +41,12 @@ function getSortedPunches(record?: AttendanceRecord | null): IPunchLog[] {
 export default function AttendanceView() {
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : undefined;
-  const [activeTab, setActiveTab] = useState<"today" | "history">("today");
-  const [searchDate, setSearchDate] = useState<string | null>(null);
+  const locationSearch = useLocationSearch();
+  const queryDate = new URLSearchParams(locationSearch).get("date");
+  const searchDate =
+    queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) ? queryDate : null;
+  const [activeTabOverride, setActiveTabOverride] = useState<"today" | "history" | null>(null);
+  const activeTab = activeTabOverride ?? (searchDate ? "history" : "today");
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -49,8 +54,6 @@ export default function AttendanceView() {
   const [error, setError] = useState("");
 
   const loadAttendance = useCallback(async (month?: string) => {
-    setIsLoading(true);
-    setError("");
     const [todayResult, historyResult] = await Promise.allSettled([
       attendanceService.getToday(),
       month ? attendanceService.getHistoryForMonth(month) : attendanceService.getHistory(),
@@ -75,15 +78,8 @@ export default function AttendanceView() {
   }, []);
 
   useEffect(() => {
-    const date = new URLSearchParams(window.location.search).get("date");
-    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      setSearchDate(date);
-      setActiveTab("history");
-      void loadAttendance(date.slice(0, 7));
-    } else {
-      void loadAttendance();
-    }
-  }, [loadAttendance]);
+    void Promise.resolve().then(() => loadAttendance(searchDate?.slice(0, 7)));
+  }, [loadAttendance, searchDate]);
 
   const visibleHistory = searchDate
     ? history.filter((record) => record.date === searchDate)
@@ -140,7 +136,11 @@ export default function AttendanceView() {
           </Link>
           <button
             type="button"
-            onClick={() => void loadAttendance(searchDate?.slice(0, 7))}
+            onClick={() => {
+              setIsLoading(true);
+              setError("");
+              void loadAttendance(searchDate?.slice(0, 7));
+            }}
             disabled={isLoading}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
           >
@@ -155,7 +155,7 @@ export default function AttendanceView() {
           <button
             key={tab}
             type="button"
-            onClick={() => setActiveTab(tab)}
+            onClick={() => setActiveTabOverride(tab)}
             className={`border-b-2 pb-3 text-sm font-semibold capitalize ${
               activeTab === tab ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500"
             }`}

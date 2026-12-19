@@ -13,7 +13,7 @@ class ApiClient {
     this.baseUrl = baseUrl.replace(/\/+$/, "").replace(/\/api$/i, "");
   }
 
-  private buildUrl(path: string, params?: Record<string, any>): string {
+  private buildUrl(path: string, params?: Record<string, unknown>): string {
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
     const url = new URL(`${this.baseUrl}/api${cleanPath}`);
     if (params) {
@@ -93,7 +93,7 @@ class ApiClient {
     return this.request<T>(path, { ...options, method: "GET" });
   }
 
-  post<T>(path: string, body?: any, options?: RequestOptions) {
+  post<T>(path: string, body?: unknown, options?: RequestOptions) {
     return this.request<T>(path, {
       ...options,
       method: "POST",
@@ -101,7 +101,7 @@ class ApiClient {
     });
   }
 
-  put<T>(path: string, body?: any, options?: RequestOptions) {
+  put<T>(path: string, body?: unknown, options?: RequestOptions) {
     return this.request<T>(path, {
       ...options,
       method: "PUT",
@@ -109,7 +109,7 @@ class ApiClient {
     });
   }
 
-  patch<T>(path: string, body?: any, options?: RequestOptions) {
+  patch<T>(path: string, body?: unknown, options?: RequestOptions) {
     return this.request<T>(path, {
       ...options,
       method: "PATCH",

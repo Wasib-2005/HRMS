@@ -122,19 +122,21 @@ export default function EmployeeTable() {
     if (!employeeId) return;
 
     const leaveId = params.get("leaveId");
-    if (leaveId) setHighlightedLeaveId(leaveId);
-
     let active = true;
-    employeeService
-      .getById(employeeId)
-      .then((response) => {
-        if (active && response.data) void openActivityModal(response.data);
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setActivityError(error instanceof Error ? error.message : "Unable to load employee profile.");
-        }
-      });
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (leaveId) setHighlightedLeaveId(leaveId);
+      return employeeService
+        .getById(employeeId)
+        .then((response) => {
+          if (active && response.data) void openActivityModal(response.data);
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setActivityError(error instanceof Error ? error.message : "Unable to load employee profile.");
+          }
+        });
+    });
 
     return () => {
       active = false;
@@ -227,22 +229,24 @@ export default function EmployeeTable() {
   };
 
   useEffect(() => {
-    loadDependencies();
+    void Promise.resolve().then(loadDependencies);
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlSearch = params.get("search");
-    if (!urlSearch) return;
-    setSearchQuery(urlSearch);
-    setAppliedSearchQuery(urlSearch);
-    params.delete("search");
-    const remaining = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${remaining ? `?${remaining}` : ""}`,
-    );
+    void Promise.resolve().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      const urlSearch = params.get("search");
+      if (!urlSearch) return;
+      setSearchQuery(urlSearch);
+      setAppliedSearchQuery(urlSearch);
+      params.delete("search");
+      const remaining = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${remaining ? `?${remaining}` : ""}`,
+      );
+    });
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -356,8 +360,10 @@ export default function EmployeeTable() {
 
       showToast("Employee created and enrolled successfully!");
       loadEmployees();
-    } catch (err: any) {
-      setFormError(err.message || "Failed to create employee.");
+    } catch (error: unknown) {
+      setFormError(
+        error instanceof Error ? error.message : "Failed to create employee.",
+      );
     } finally {
       setFormSubmitting(false);
     }
@@ -372,7 +378,7 @@ export default function EmployeeTable() {
       role: emp.role || "Employee",
       dept_id: emp.department?.dept_id || "",
       shiftId: emp.shift?._id || "",
-      status: (emp.status as any) || "active",
+      status: emp.status === "disabled" ? "disabled" : "active",
     });
     setFormError("");
     setIsEditModalOpen(true);
@@ -394,8 +400,10 @@ export default function EmployeeTable() {
       setIsEditModalOpen(false);
       showToast("Employee profile updated successfully!");
       loadEmployees();
-    } catch (err: any) {
-      setFormError(err.message || "Failed to update employee.");
+    } catch (error: unknown) {
+      setFormError(
+        error instanceof Error ? error.message : "Failed to update employee.",
+      );
     } finally {
       setFormSubmitting(false);
     }
@@ -413,8 +421,10 @@ export default function EmployeeTable() {
       setIsConfirmDeleteOpen(false);
       showToast("Employee account deactivated.");
       loadEmployees();
-    } catch (err: any) {
-      alert(err.message || "Failed to deactivate employee.");
+    } catch (error: unknown) {
+      alert(
+        error instanceof Error ? error.message : "Failed to deactivate employee.",
+      );
     }
   };
 

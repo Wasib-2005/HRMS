@@ -139,8 +139,8 @@ export default function ShiftTable({ myShiftOnly = false }: ShiftTableProps) {
     setOffDay(shift.offDay);
     setDepartment(
       typeof shift.department === "object" && shift.department !== null
-        ? (shift.department as any)._id || ""
-        : (shift.department as any) || ""
+        ? shift.department._id || ""
+        : shift.department || ""
     );
     setFormError("");
     setIsModalOpen(true);
@@ -162,7 +162,7 @@ export default function ShiftTable({ myShiftOnly = false }: ShiftTableProps) {
         endAt,
         department,
         offDay,
-      } as any;
+      };
       if (editingShiftId) {
         await shiftService.update(editingShiftId, payload);
       } else {
@@ -172,9 +172,9 @@ export default function ShiftTable({ myShiftOnly = false }: ShiftTableProps) {
       setEditingShiftId(null);
       setIsModalOpen(false);
       await loadShifts();
-    } catch (err: any) {
+    } catch (error: unknown) {
       setFormError(
-        err?.response?.data?.message || err?.message || "Failed to save shift."
+        error instanceof Error ? error.message : "Failed to save shift.",
       );
     } finally {
       setSubmitting(false);
@@ -357,7 +357,7 @@ function ShiftAssignmentsSection({ shifts }: { shifts: ShiftInterface[] }) {
   };
 
   useEffect(() => {
-    loadEmployees();
+    void Promise.resolve().then(loadEmployees);
   }, []);
 
   const openAssignment = (employee: EmployeeRecord) => {
@@ -376,11 +376,11 @@ function ShiftAssignmentsSection({ shifts }: { shifts: ShiftInterface[] }) {
       await employeeService.update(selectedEmployee._id, { shiftId: selectedShift });
       setIsAssignOpen(false);
       await loadEmployees();
-    } catch (updateError: any) {
+    } catch (updateError: unknown) {
       setError(
-        updateError?.response?.data?.message ||
-          updateError?.message ||
-          "Failed to assign shift.",
+        updateError instanceof Error
+          ? updateError.message
+          : "Failed to assign shift.",
       );
     } finally {
       setSubmitting(false);
