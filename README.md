@@ -141,6 +141,10 @@ Docker Compose runs the `server` and `frontend` services using the `MONGO_URI` i
 docker compose --env-file .env -f docker/compose.yaml up -d --build
 ```
 
+## Deploy to Render
+
+The root [`render.yaml`](render.yaml) Blueprint provisions the UI and API services. See the [Render deployment guide](docs/deployment-render.md) for MongoDB and URL setup.
+
 ## API overview
 
 Custom API routes are mounted under `/api`, and Better Auth endpoints are mounted under `/api/auth`.

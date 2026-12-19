@@ -8,16 +8,14 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url))
 const envPath = process.argv[2] || process.env.HRMS_ENV_FILE ||
   resolve(scriptDirectory, '../../.env')
 
-let values
+let fileValues = {}
 try {
-  values = dotenv.parse(readFileSync(envPath))
+  fileValues = dotenv.parse(readFileSync(envPath))
 } catch (error) {
-  if (error?.code === 'ENOENT') {
-    console.error(`Required environment file not found: ${envPath}`)
-    process.exit(1)
-  }
-  throw error
+  if (error?.code !== 'ENOENT') throw error
 }
+
+const values = { ...fileValues, ...process.env }
 
 const requiredKeys = [
   'PORT',
@@ -125,4 +123,4 @@ if (errors.length > 0) {
   process.exit(1)
 }
 
-console.log(`Required server environment is valid (${resolve(envPath)}).`)
+console.log(`Required server environment is valid (environment variables and/or ${resolve(envPath)}).`)
