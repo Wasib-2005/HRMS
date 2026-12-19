@@ -162,4 +162,4 @@ Asset assign (scaffold only, TODO after frontend):
 API testing
 =====================================================
 Added local api test via Bruno (Offline, open-source, alternative to Postman)
-Load the folder ./HRMS-Server/API_TEST/
+Load the folder ./docs/api/collections/
