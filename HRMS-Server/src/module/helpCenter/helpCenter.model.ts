@@ -27,6 +27,9 @@ const supportTicketSchema = new Schema<ISupportTicket>(
   { timestamps: true }
 )
 
+supportTicketSchema.index({ userId: 1, createdAt: -1 })
+supportTicketSchema.index({ createdAt: -1 })
+
 export const SupportTicket = model<ISupportTicket>(
   'SupportTicket',
   supportTicketSchema

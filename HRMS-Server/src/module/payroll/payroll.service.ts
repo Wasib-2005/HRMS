@@ -1,8 +1,12 @@
 import { Payslip } from './payroll.model.js';
 
 export const payrollService = {
-  async getEmployeePayslips(employeeEmail: string) {
-    return Payslip.find({ employeeEmail }).sort({ periodKey: -1 });
+  async getEmployeePayslips(employeeEmail: string, page = 1, limit = 50) {
+    return Payslip.find({ employeeEmail })
+      .sort({ periodKey: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean();
   },
 
   async getPayslipByPeriod(employeeEmail: string, periodKey: string) {
@@ -31,8 +35,12 @@ export const payrollService = {
     return slip.save();
   },
 
-  async getAllRecords() {
-    return Payslip.find().sort({ periodKey: -1, createdAt: -1 });
+  async getAllRecords(page = 1, limit = 50) {
+    return Payslip.find()
+      .sort({ periodKey: -1, createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean();
   },
 };
 

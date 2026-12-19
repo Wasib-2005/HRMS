@@ -1,7 +1,39 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import mongoose from 'mongoose'
-import { logger } from '../../utility/logger.js'
+import { logger } from '../../utils/logger.js'
 import { roleService } from './role.service.js'
+import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
+import {
+  ADMIN_ROLE_REQUIRED_PERMISSIONS,
+  normalizeRolePermissions,
+  PERMISSION_GROUPS,
+  PERMISSIONS_LIST
+} from '../../constants/permissions.constant.js'
+import { parsePagination } from '../../utils/query.util.js'
+
+const permissionKeys = new Set<string>(PERMISSIONS_LIST)
+
+const isValidPermissions = (permissions: unknown): permissions is Record<string, boolean> =>
+  permissions !== null &&
+  typeof permissions === 'object' &&
+  !Array.isArray(permissions) &&
+  Object.entries(permissions).every(
+    ([key, value]) => permissionKeys.has(key) && typeof value === 'boolean'
+  )
+
+export const getRolePermissionsController = (
+  _req: Request,
+  res: Response
+) => {
+  res.status(200).json({
+    success: true,
+    data: {
+      groups: PERMISSION_GROUPS,
+      permissions: PERMISSIONS_LIST,
+      requiredAdminPermissions: ADMIN_ROLE_REQUIRED_PERMISSIONS
+    }
+  })
+}
 
 export const getAllRoleController = async (
   req: Request,
@@ -11,9 +43,7 @@ export const getAllRoleController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     // Log the request details for audit purposes
     logger.info({
@@ -95,9 +125,7 @@ export const getRoleRecycleBin = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     // Log the request details for audit purposes
     logger.info({
@@ -135,8 +163,18 @@ export const createRoleController = async (
     const username = req.username
 
     // 1. Validation using the global error handler
-    if (!name) {
+    if (typeof name !== 'string' || !name.trim()) {
       const error: any = new Error('Role name is required.')
+      error.statusCode = 400
+      return next(error)
+    }
+    if (SYSTEM_ROLES.includes(name.trim() as (typeof SYSTEM_ROLES)[number])) {
+      const error: any = new Error('System role names are reserved.')
+      error.statusCode = 400
+      return next(error)
+    }
+    if (permissions !== undefined && !isValidPermissions(permissions)) {
+      const error: any = new Error('Permissions must contain only supported permission keys with boolean values.')
       error.statusCode = 400
       return next(error)
     }
@@ -150,7 +188,7 @@ export const createRoleController = async (
     })
 
     // 2. Check if role already exists
-    const existingRole = await roleService.findRoleByName(name)
+    const existingRole = await roleService.findRoleByName(name.trim())
     if (existingRole) {
       const error: any = new Error('Role already exists.')
       error.statusCode = 400
@@ -159,9 +197,9 @@ export const createRoleController = async (
 
     // 3. Create the role in MongoDB
     const newRole = await roleService.createRole({
-      name,
+      name: name.trim(),
       description,
-      permissions,
+      permissions: normalizeRolePermissions(permissions),
       createdBy: userId
     })
 
@@ -183,7 +221,7 @@ export const updateRoleController = async (
 ) => {
   try {
     const roleId = req.params.id
-    const { name, description, permissions } = req.body
+    const { name, description, permissions, status } = req.body
     const userId = req.userId
     const username = req.username
 
@@ -200,11 +238,66 @@ export const updateRoleController = async (
       return next(error)
     }
 
+    const existingRole = await roleService.getRoleById(roleId)
+    if (!existingRole) {
+      const error: any = new Error('Role not found.')
+      error.statusCode = 404
+      return next(error)
+    }
+    const isSystemRole = SYSTEM_ROLES.includes(
+      existingRole.name as (typeof SYSTEM_ROLES)[number]
+    )
+    if (isSystemRole && name !== undefined && name !== existingRole.name) {
+      const error: any = new Error('System role names cannot be changed.')
+      error.statusCode = 403
+      return next(error)
+    }
+    if (isSystemRole && status !== undefined && status !== existingRole.status) {
+      const error: any = new Error('System role status cannot be changed.')
+      error.statusCode = 403
+      return next(error)
+    }
+    if (typeof name === 'string' && SYSTEM_ROLES.includes(name.trim() as (typeof SYSTEM_ROLES)[number]) && name.trim() !== existingRole.name) {
+      const error: any = new Error('System role names are reserved.')
+      error.statusCode = 400
+      return next(error)
+    }
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      const error: any = new Error('Role name is required.')
+      error.statusCode = 400
+      return next(error)
+    }
+    if (status !== undefined && !['active', 'inactive', 'disabled'].includes(status)) {
+      const error: any = new Error('Invalid role status.')
+      error.statusCode = 400
+      return next(error)
+    }
+    if (permissions !== undefined && !isValidPermissions(permissions)) {
+      const error: any = new Error('Permissions must contain only supported permission keys with boolean values.')
+      error.statusCode = 400
+      return next(error)
+    }
+
+    if (name !== undefined && name.trim() !== existingRole.name) {
+      const roleWithName = await roleService.findRoleByName(name.trim())
+      if (roleWithName) {
+        const error: any = new Error('Role already exists.')
+        error.statusCode = 400
+        return next(error)
+      }
+    }
+
     // 2. Build update object dynamically to support partial updates safely
     const updateData: Record<string, any> = { updatedBy: userId }
-    if (name !== undefined) updateData.name = name
+    if (name !== undefined) updateData.name = name.trim()
     if (description !== undefined) updateData.description = description
-    if (permissions !== undefined) updateData.permissions = permissions
+    if (status !== undefined) updateData.status = status
+    if (permissions !== undefined) {
+      updateData.permissions = normalizeRolePermissions(
+        { ...existingRole.permissions, ...permissions },
+        existingRole.name
+      )
+    }
 
     // 3. Log the request details for audit purposes
     logger.info({
@@ -265,6 +358,18 @@ export const deleteRoleController = async (
       return next(error)
     }
 
+    const existingRole = await roleService.getRoleById(roleId)
+    if (!existingRole) {
+      const error: any = new Error('Role not found.')
+      error.statusCode = 404
+      return next(error)
+    }
+    if (SYSTEM_ROLES.includes(existingRole.name as (typeof SYSTEM_ROLES)[number])) {
+      const error: any = new Error('System roles cannot be deleted.')
+      error.statusCode = 403
+      return next(error)
+    }
+
     const deletedRole = await roleService.deleteRole(roleId, userID)
 
     if (!deletedRole) {
@@ -311,6 +416,18 @@ export const restoreRoleController = async (
     if (!mongoose.Types.ObjectId.isValid(roleId)) {
       const error: any = new Error('Invalid Role ID format.')
       error.statusCode = 400
+      return next(error)
+    }
+
+    const existingRole = await roleService.getRoleById(roleId)
+    if (!existingRole) {
+      const error: any = new Error('Role not found.')
+      error.statusCode = 404
+      return next(error)
+    }
+    if (SYSTEM_ROLES.includes(existingRole.name as (typeof SYSTEM_ROLES)[number])) {
+      const error: any = new Error('System roles cannot be restored.')
+      error.statusCode = 403
       return next(error)
     }
 

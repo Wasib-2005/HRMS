@@ -14,16 +14,24 @@ export const createTicketService = async (
   })
 }
 
-export const getMyTicketsService = async (userId: string) => {
+export const getMyTicketsService = async (
+  userId: string,
+  page = 1,
+  limit = 50
+) => {
   return await SupportTicket.find({ userId: new Types.ObjectId(userId) })
     .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
     .lean()
 }
 
-export const getAllTicketsService = async () => {
+export const getAllTicketsService = async (page = 1, limit = 50) => {
   return await SupportTicket.find()
     .populate('userId', 'name email')
     .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
     .lean()
 }
 

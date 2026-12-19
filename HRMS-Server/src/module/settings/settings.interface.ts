@@ -17,7 +17,6 @@ export interface ISystemSettings {
 
 export interface IUserSettings {
   userId: Types.ObjectId
-  theme: 'light' | 'dark' | 'system'
   emailNotifications: boolean
   pushNotifications: boolean
   language: string

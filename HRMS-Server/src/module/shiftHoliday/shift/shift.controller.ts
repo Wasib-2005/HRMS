@@ -1,7 +1,8 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
 import mongoose from 'mongoose'
 import Shift from './shift.model.js'
 import { logger } from '../../../config/index.js'
+import { asString, escapeRegex, parsePagination } from '../../../utils/query.util.js'
 
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 const STATUSES = ['active', 'inactive']
@@ -40,14 +41,10 @@ export const getAllShiftsController = async (
     const userId = req.userId
     const username = req.username
 
-    const {
-      department,
-      offDay,
-      status,
-      shiftTitle,
-      limit: limitQuery,
-      page: pageQuery
-    } = req.query
+    const department = asString(req.query.department, 40)
+    const offDay = asString(req.query.offDay, 2)
+    const status = asString(req.query.status, 20)
+    const shiftTitle = asString(req.query.shiftTitle, 80)
 
     logger.info({
       message: 'Fetching shifts with filters',
@@ -62,24 +59,30 @@ export const getAllShiftsController = async (
     const filter: Record<string, any> = {}
 
     if (department) filter.department = department
-    if (offDay) filter.offDay = parseInt(offDay as string)
+    if (offDay) {
+      const parsedOffDay = Number(offDay)
+      if (!Number.isInteger(parsedOffDay) || parsedOffDay < 1 || parsedOffDay > 7) {
+        return res.status(400).json({
+          success: false,
+          message: 'offDay must be an integer between 1 and 7.'
+        })
+      }
+      filter.offDay = parsedOffDay
+    }
     if (status) filter.status = status
     if (shiftTitle) {
-      filter.shiftTitle = { $regex: shiftTitle as string, $options: 'i' }
+      filter.shiftTitle = {
+        $regex: `^${escapeRegex(shiftTitle)}`,
+        $options: 'i'
+      }
     }
 
+    const { limit, skip } = parsePagination(req.query.page, req.query.limit)
     let query = Shift.find(filter)
       .populate('department')
       .sort({ createdAt: -1 })
-
-    // --- Optional Pagination ---
-    const hasPagination = limitQuery !== undefined || pageQuery !== undefined
-    if (hasPagination) {
-      const limit = parseInt(limitQuery as string) || 10
-      const page = parseInt(pageQuery as string) || 1
-      const skip = (page - 1) * limit
-      query = query.skip(skip).limit(limit)
-    }
+      .skip(skip)
+      .limit(limit)
 
     const shifts = await query.lean()
 
@@ -140,9 +143,7 @@ export const getShiftRecycleBinController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     logger.info({
       message: 'Fetching deleted shifts (Recycle Bin)',
@@ -367,7 +368,7 @@ export const deleteShiftController = async (
       return next(badRequest('Invalid Shift ID format.'))
     }
 
-    // Soft delete — middleware already excludes already-deleted shifts
+    // Soft delete â€” middleware already excludes already-deleted shifts
     const deletedShift = await Shift.findByIdAndUpdate(
       shiftId,
       {

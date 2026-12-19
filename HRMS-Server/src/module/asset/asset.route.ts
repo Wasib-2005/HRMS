@@ -1,4 +1,4 @@
-import { Router } from 'express'
+﻿import { Router } from 'express'
 import {
   createAssetController,
   deleteAssetController,
@@ -12,6 +12,7 @@ import { verifyUser } from '../../middlewares/verifyUser.middleware.js'
 import verifyPermissions from '../../middlewares/verifyPermissions.middleware.js'
 import { AssetAssign } from '../assetAssign/assetAssign.model.js'
 import { Asset } from './asset.model.js'
+import { parsePagination } from '../../utils/query.util.js'
 
 const router: Router = Router()
 
@@ -32,12 +33,17 @@ router.get(
 
 router.get('/my-assets', verifyUser, verifyPermissions(['readAsset']), async (req, res, next) => {
   try {
+    const { limit, skip } = parsePagination(req.query.page, req.query.limit, {
+      defaultLimit: 50
+    })
     const data = await AssetAssign.find({
       user: req.userId,
       status: { $in: ['active', 'assigned'] }
     })
       .populate('asset')
       .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
       .lean()
     res.status(200).json({ success: true, data })
   } catch (error) {
@@ -49,14 +55,44 @@ router.get(
   '/assignments',
   verifyUser,
   verifyPermissions(['readAssetList']),
-  async (_req, res, next) => {
+  async (req, res, next) => {
     try {
+      const { limit, skip } = parsePagination(
+        req.query.page,
+        req.query.limit,
+        { defaultLimit: 50 }
+      )
       const data = await AssetAssign.find()
         .populate('asset', 'assetName serialNumber')
         .populate('user', 'name email')
         .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
         .lean()
       res.status(200).json({ success: true, data })
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+router.get(
+  '/assignment-counts',
+  verifyUser,
+  verifyPermissions(['readAssetList']),
+  async (_req, res, next) => {
+    try {
+      const counts = await AssetAssign.aggregate([
+        { $match: { isDeleted: false, status: { $ne: 'returned' } } },
+        { $group: { _id: '$asset', total: { $sum: '$itemQty' } } }
+      ])
+      res.status(200).json({
+        success: true,
+        data: counts.map(({ _id, total }) => ({
+          assetId: String(_id),
+          total
+        }))
+      })
     } catch (error) {
       next(error)
     }

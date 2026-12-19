@@ -23,6 +23,7 @@ export interface EmployeeQueryOptions {
   role?: string
   status?: string
   dept_id?: string
+  shiftId?: string
 }
 
 export interface EmployeeSummary {

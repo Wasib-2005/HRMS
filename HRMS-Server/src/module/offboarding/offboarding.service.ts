@@ -2,10 +2,12 @@ import { Types } from 'mongoose'
 import type { IOffboardingChecklist } from './offboarding.interface.js'
 import { Offboarding } from './offboarding.model.js'
 
-export const getAllOffboardingsService = async () => {
+export const getAllOffboardingsService = async (page = 1, limit = 50) => {
   return await Offboarding.find()
     .populate('userId', 'name email')
     .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
     .lean()
 }
 

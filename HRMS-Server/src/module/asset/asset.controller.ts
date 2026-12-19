@@ -1,6 +1,7 @@
-import type { NextFunction, Request, Response } from 'express'
-import { logger } from '../../utility/logger.js'
+﻿import type { NextFunction, Request, Response } from 'express'
+import { logger } from '../../utils/logger.js'
 import { assetService } from './asset.service.js'
+import { parsePagination } from '../../utils/query.util.js'
 
 export const getAllAssetController = async (
   req: Request,
@@ -11,9 +12,7 @@ export const getAllAssetController = async (
     const userId = req.userId
     const username = req.username
 
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     // Log the request details for audit purposes
     logger.info({
@@ -90,9 +89,7 @@ export const getAssetRecycleBinController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     // Log the request details for audit purposes
     logger.info({
@@ -128,8 +125,6 @@ export const createAssetController = async (
     const userId = req.userId
     const username = req.username
     const { assetName, description, serialNumber, qty, status } = req.body
-
-    console.log('Request Body:', req.body)
 
     // 1. Validation using the global error handler
     if (!assetName) {

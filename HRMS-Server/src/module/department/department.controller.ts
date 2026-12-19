@@ -1,7 +1,8 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import mongoose from 'mongoose'
-import { logger } from '../../utility/logger.js'
+import { logger } from '../../utils/logger.js'
 import { departmentService } from './department.service.js'
+import { parsePagination } from '../../utils/query.util.js'
 
 export const getAllDepartmentController = async (
   req: Request,
@@ -11,9 +12,7 @@ export const getAllDepartmentController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     // Log the request details for audit purposes
     logger.info({
@@ -88,9 +87,7 @@ export const getDepartmentRecycleBinController = async (
   try {
     const userId = req.userId
     const username = req.username
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     logger.info({
       message: 'Fetching deleted departments (Recycle Bin)',

@@ -20,4 +20,7 @@ const resignationSchema = new Schema<IResignation>(
   { timestamps: true }
 )
 
+resignationSchema.index({ status: 1, createdAt: -1 })
+resignationSchema.index({ userId: 1, createdAt: -1 })
+
 export const Resignation = model<IResignation>('Resignation', resignationSchema)

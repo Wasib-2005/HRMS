@@ -1,5 +1,6 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import { auditLogService } from './auditLog.service.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
 
 export const auditLogController = {
   /**
@@ -7,22 +8,32 @@ export const auditLogController = {
    */
   async getAuditLogs(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = parseInt(req.query.limit as string) || 20
-      const page = parseInt(req.query.page as string) || 1
-      const action = req.query.action as string
-      const actorEmail = req.query.actorEmail as string
-      const targetResource = req.query.targetResource as string
-      const startDate = req.query.startDate as string
-      const endDate = req.query.endDate as string
+      const { limit, page } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 20
+      })
+      const action = asString(req.query.action, 100)
+      const actorEmail = asString(req.query.actorEmail, 100)
+      const targetResource = asString(req.query.targetResource, 100)
+      const startDate = asString(req.query.startDate, 30)
+      const endDate = asString(req.query.endDate, 30)
+      if (
+        (startDate && !Number.isFinite(Date.parse(startDate))) ||
+        (endDate && !Number.isFinite(Date.parse(endDate)))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Date filters must be valid dates.'
+        })
+      }
 
       const result = await auditLogService.getAuditLogs({
         limit,
         page,
-        action,
-        actorEmail,
-        targetResource,
-        startDate,
-        endDate
+        ...(action !== undefined ? { action } : {}),
+        ...(actorEmail !== undefined ? { actorEmail } : {}),
+        ...(targetResource !== undefined ? { targetResource } : {}),
+        ...(startDate !== undefined ? { startDate } : {}),
+        ...(endDate !== undefined ? { endDate } : {})
       })
 
       res.status(200).json({

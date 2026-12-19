@@ -1,5 +1,7 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import { attendanceService } from './attendance.service.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
+import { getDateKey } from '../../utils/date.util.js'
 
 export const attendanceController = {
   /**
@@ -8,30 +10,122 @@ export const attendanceController = {
    */
   async handleHardwarePunch(req: Request, res: Response, next: NextFunction) {
     try {
-      const { deviceId, punchTime, punchType, biometricUserId, employeeCode, verifyMode, apiKey } = req.body
+      const body = req.body
+      const deviceId = body?.deviceId
+      const punchTime = body?.punchTime
+      const punchType = body?.punchType
+      const employeeCode = body?.employeeCode || body?.biometricUserId
+      const verifyMode = body?.verifyMode || 'FINGERPRINT'
+      const apiKey = req.get('x-device-api-key')
+      const validPunchTypes = ['CHECK_IN', 'CHECK_OUT', 'BREAK_START', 'BREAK_END']
+      const validVerifyModes = ['FINGERPRINT', 'FACE', 'RFID_CARD', 'PASSWORD']
 
-      if (!deviceId || !punchTime || !punchType) {
+      if (
+        typeof deviceId !== 'string' ||
+        !deviceId.trim() ||
+        deviceId.length > 100 ||
+        typeof employeeCode !== 'string' ||
+        !employeeCode.trim() ||
+        employeeCode.length > 200 ||
+        typeof punchTime !== 'string' ||
+        !Number.isFinite(Date.parse(punchTime)) ||
+        !validPunchTypes.includes(punchType) ||
+        !validVerifyModes.includes(verifyMode) ||
+        !apiKey ||
+        apiKey.length > 512
+      ) {
         return res.status(400).json({
           success: false,
-          message: 'Missing required hardware payload parameters (deviceId, punchTime, punchType).'
+          message: 'A valid device, employee code, punch time, punch type, verification mode, and device key are required.'
         })
       }
 
       const updatedRecord = await attendanceService.recordHardwarePunch({
         deviceId,
-        deviceName: req.body.deviceName,
-        employeeCode: employeeCode || biometricUserId,
-        userId: req.body.userId,
-        punchTime: new Date(punchTime),
+        employeeCode: employeeCode.trim(),
+        apiKey,
+        punchTime,
         punchType,
-        verifyMode: verifyMode || 'FINGERPRINT',
-        rawPayload: req.body
+        verifyMode
       })
 
       res.status(200).json({
         success: true,
         message: 'Hardware punch processed and attendance updated successfully.',
-        data: updatedRecord
+        data: {
+          attendanceId: updatedRecord._id.toString(),
+          employeeCode: employeeCode.trim(),
+          date: updatedRecord.date,
+          punchType,
+          processed: true
+        }
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+
+  async submitCorrection(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { date, requestedCheckIn, requestedCheckOut, reason } = req.body || {}
+      const parsedDate =
+        typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? new Date(`${date}T00:00:00.000Z`)
+          : null
+      const validDate =
+        parsedDate !== null &&
+        Number.isFinite(parsedDate.getTime()) &&
+        parsedDate.toISOString().slice(0, 10) === date &&
+        date <= getDateKey()
+      const isValidTime = (value: unknown) =>
+        value === undefined ||
+        value === null ||
+        value === '' ||
+        (typeof value === 'string' &&
+          /^([01]\d|2[0-3]):[0-5]\d$/.test(value))
+      const hasCheckIn = typeof requestedCheckIn === 'string' && requestedCheckIn !== ''
+      const hasCheckOut = typeof requestedCheckOut === 'string' && requestedCheckOut !== ''
+
+      if (
+        !req.userId ||
+        !validDate ||
+        !isValidTime(requestedCheckIn) ||
+        !isValidTime(requestedCheckOut) ||
+        (!hasCheckIn && !hasCheckOut) ||
+        (typeof reason !== 'string' || !reason.trim() || reason.length > 1000)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'A past or current date, at least one valid time, and a reason of at most 1000 characters are required.'
+        })
+      }
+
+      if (
+        hasCheckIn &&
+        hasCheckOut &&
+        requestedCheckOut <= requestedCheckIn
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Requested check-out must be later than requested check-in.'
+        })
+      }
+
+      const request = await attendanceService.requestCorrection(
+        req.userId,
+        date,
+        hasCheckIn ? requestedCheckIn : undefined,
+        hasCheckOut ? requestedCheckOut : undefined,
+        reason.trim()
+      )
+      return res.status(201).json({
+        success: true,
+        message: 'Time correction request submitted for review.',
+        data: {
+          id: request._id.toString(),
+          date: request.date,
+          status: request.status
+        }
       })
     } catch (error) {
       next(error)
@@ -44,7 +138,14 @@ export const attendanceController = {
   async getTodayAttendance(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.userId!
-      const date = (req.query.date as string) || new Date().toISOString().split('T')[0]
+      const dateQuery = asString(req.query.date, 11)
+      if (dateQuery && !/^\d{4}-\d{2}-\d{2}$/.test(dateQuery)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Date must be in YYYY-MM-DD format.'
+        })
+      }
+      const date = dateQuery || getDateKey()
       const attendance = await attendanceService.getDailyAttendance(userId, date)
 
       res.status(200).json({
@@ -62,7 +163,7 @@ export const attendanceController = {
   async getAttendanceHistory(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.userId!
-      const month = req.query.month
+      const month = asString(req.query.month, 7)
       if (month !== undefined) {
         if (
           typeof month !== 'string' ||
@@ -81,7 +182,9 @@ export const attendanceController = {
         })
       }
 
-      const limit = parseInt(req.query.limit as string) || 30
+      const { limit } = parsePagination(1, req.query.limit, {
+        defaultLimit: 30
+      })
       const history = await attendanceService.getHistory(userId, limit)
 
       res.status(200).json({

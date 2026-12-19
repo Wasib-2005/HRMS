@@ -1,7 +1,46 @@
-import type { Request, Response, NextFunction } from 'express';
+﻿import type { Request, Response, NextFunction } from 'express';
 import { leaveService } from './leave.service.js';
+import { parsePagination } from '../../utils/query.util.js';
+
+const toPolicyResponse = (policy: Awaited<ReturnType<typeof leaveService.getPolicy>>) => ({
+  leaveTypes: policy.leaveTypes
+});
 
 export const leaveController = {
+  async getPolicy(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const policy = await leaveService.getPolicy();
+      res.status(200).json({
+        success: true,
+        message: 'Organization leave policy retrieved successfully.',
+        data: toPolicyResponse(policy)
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  async updatePolicy(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.userId || !req.userEmail || !req.userRole) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
+      const policy = await leaveService.updatePolicy(req.body, {
+        id: req.userId,
+        email: req.userEmail,
+        role: req.userRole
+      });
+      if (!policy) throw new Error('Updated organization leave policy was not returned.');
+      res.status(200).json({
+        success: true,
+        message: 'Organization leave policy updated successfully.',
+        data: toPolicyResponse(policy)
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   /**
    * Get employee's leave balance
    */
@@ -29,6 +68,7 @@ export const leaveController = {
   async applyLeave(req: Request, res: Response, next: NextFunction) {
     try {
       const {
+        leaveTypeId,
         leaveType,
         startDate,
         endDate,
@@ -43,7 +83,7 @@ export const leaveController = {
       if (!req.userId) {
         return res.status(401).json({ success: false, message: 'Unauthorized' });
       }
-      if (!leaveType || !startDate || !endDate || !reason) {
+      if ((!leaveTypeId && !leaveType) || !startDate || !endDate || !reason) {
         return res.status(400).json({
           success: false,
           message: 'Missing required leave request fields.',
@@ -51,7 +91,7 @@ export const leaveController = {
       }
 
       const result = await leaveService.createRequest({
-        leaveType,
+        leaveTypeId: leaveTypeId ?? leaveType,
         startDate,
         endDate,
         durationType: durationType || 'Full Day',
@@ -100,7 +140,10 @@ export const leaveController = {
       if (!email) {
         return res.status(401).json({ success: false, message: 'Authentication required.' });
       }
-      const requests = await leaveService.getMyRequests(email);
+      const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 50
+      });
+      const requests = await leaveService.getMyRequests(email, page, limit);
 
       res.status(200).json({
         success: true,
@@ -120,7 +163,10 @@ export const leaveController = {
       if (!['Admin', 'HR'].includes(req.userRole || '')) {
         return res.status(403).json({ success: false, message: 'Forbidden.' });
       }
-      const requests = await leaveService.getAllRequests();
+      const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 50
+      });
+      const requests = await leaveService.getAllRequests(page, limit);
 
       res.status(200).json({
         success: true,

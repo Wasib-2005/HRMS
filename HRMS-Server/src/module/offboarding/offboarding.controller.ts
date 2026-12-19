@@ -1,9 +1,10 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
 import {
   createOffboardingService,
   getAllOffboardingsService,
   updateOffboardingChecklistService
 } from './offboarding.service.js'
+import { parsePagination } from '../../utils/query.util.js'
 
 export const getAllOffboardingsController = async (
   req: Request,
@@ -17,7 +18,10 @@ export const getAllOffboardingsController = async (
         message: 'Only admins can access offboarding records'
       })
     }
-    const data = await getAllOffboardingsService()
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+      defaultLimit: 50
+    })
+    const data = await getAllOffboardingsService(page, limit)
     res.status(200).json({ success: true, data })
   } catch (error) {
     next(error)

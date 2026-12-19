@@ -1,35 +1,184 @@
-import mongoose from 'mongoose'
+﻿import mongoose from 'mongoose'
 import { Attendance } from './attendance.model.js'
+import { AttendanceCorrection, type IAttendanceCorrection } from './attendanceCorrection.model.js'
 import { AttendanceDevice } from './device.model.js'
+import {
+  hashAttendanceDeviceApiKey,
+  verifyAttendanceDeviceApiKey
+} from './device-key.util.js'
 import { User } from '../auth/user.model.js'
-import type { IHardwarePunchDTO, IPunchLog } from './attendance.interface.js'
+import {
+  ATTENDANCE_LATE_GRACE_MINUTES,
+  type IHardwarePunchDTO,
+  type IPunchLog
+} from './attendance.interface.js'
+import { getDateKey, getDateTimeFromKey, getTimeOfDayMinutes } from '../../utils/date.util.js'
 
 export const attendanceService = {
+  async requestCorrection(
+    userId: string,
+    date: string,
+    requestedCheckIn: string | undefined,
+    requestedCheckOut: string | undefined,
+    reason: string
+  ) {
+    return AttendanceCorrection.create({
+      userId: new mongoose.Types.ObjectId(userId),
+      date,
+      requestedCheckIn,
+      requestedCheckOut,
+      reason,
+      status: 'pending'
+    })
+  },
+
+  async applyApprovedCorrection(correction: IAttendanceCorrection & { _id: mongoose.Types.ObjectId }) {
+    const user = await User.findById(correction.userId)
+      .select('employeeCode status isDeleted shift')
+      .populate('shift', 'shiftTitle startAt endAt')
+    if (!user || user.status !== 'active' || user.isDeleted === true) {
+      const error = new Error('Only active employees can have attendance corrections applied.') as Error & { statusCode: number }
+      error.statusCode = 409
+      throw error
+    }
+
+    const shift = user.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
+    const userId = correction.userId.toString()
+    const record = await Attendance.findOne({ userId, date: correction.date }) ||
+      new Attendance({
+        userId,
+        employeeCode: user.employeeCode,
+        date: correction.date,
+        punches: [],
+        breaks: [],
+        shiftName: shift?.shiftTitle,
+        scheduledStart: shift?.startAt,
+        scheduledEnd: shift?.endAt,
+        targetWorkMinutes: 480
+      })
+
+    const correctionId = correction._id.toString()
+    if (correction.requestedCheckIn) {
+      record.punches.push({
+        punchTime: getDateTimeFromKey(correction.date, correction.requestedCheckIn),
+        punchType: 'CHECK_IN',
+        deviceId: 'CORRECTION',
+        deviceName: 'Approved time correction',
+        verifyMode: 'MANUAL_CORRECTION',
+        note: `Approved correction request ${correctionId}`
+      })
+    }
+    if (correction.requestedCheckOut) {
+      record.punches.push({
+        punchTime: getDateTimeFromKey(correction.date, correction.requestedCheckOut),
+        punchType: 'CHECK_OUT',
+        deviceId: 'CORRECTION',
+        deviceName: 'Approved time correction',
+        verifyMode: 'MANUAL_CORRECTION',
+        note: `Approved correction request ${correctionId}`
+      })
+    }
+
+    record.punches.sort((first, second) => first.punchTime.getTime() - second.punchTime.getTime())
+    const checkIns = record.punches.filter(punch => punch.punchType === 'CHECK_IN')
+    const checkOuts = record.punches.filter(punch => punch.punchType === 'CHECK_OUT')
+    const firstCheckIn = checkIns[0]?.punchTime
+    const lastCheckOut = checkOuts[checkOuts.length - 1]?.punchTime
+    if (firstCheckIn) record.firstCheckIn = firstCheckIn
+    if (lastCheckOut) record.lastCheckOut = lastCheckOut
+    if (
+      record.lastCheckOut &&
+      (!record.firstCheckIn || record.lastCheckOut < record.firstCheckIn)
+    ) {
+      const error = new Error('A check-out correction requires a matching earlier check-in.') as Error & { statusCode: number }
+      error.statusCode = 409
+      throw error
+    }
+    record.lastDeviceName = 'Approved time correction'
+    record.lastSyncedAt = new Date()
+
+    const breakStarts = record.punches.filter(punch => punch.punchType === 'BREAK_START')
+    const breakEnds = record.punches.filter(punch => punch.punchType === 'BREAK_END')
+    record.breaks = breakStarts.map((start, index) => {
+      const end = breakEnds[index]
+      const durationMinutes = end
+        ? Math.max(0, Math.round((end.punchTime.getTime() - start.punchTime.getTime()) / 60000))
+        : 0
+      return {
+        startTime: start.punchTime,
+        endTime: end?.punchTime,
+        durationMinutes,
+        isPaid: false
+      }
+    })
+    record.totalBreakMinutes = record.breaks.reduce(
+      (total, pause) => total + pause.durationMinutes,
+      0
+    )
+
+    if (record.firstCheckIn) {
+      const endTime = record.lastCheckOut || new Date()
+      record.elapsedSpanMinutes = Math.max(
+        0,
+        Math.round((endTime.getTime() - record.firstCheckIn.getTime()) / 60000)
+      )
+      record.effectiveWorkedMinutes = Math.max(
+        0,
+        record.elapsedSpanMinutes - record.totalBreakMinutes
+      )
+      record.differenceMinutes = record.effectiveWorkedMinutes - record.targetWorkMinutes
+      record.isOvertime = record.differenceMinutes > 0
+      record.isUndertime = record.differenceMinutes < 0
+      record.status = record.differenceMinutes > 0
+        ? 'overtime'
+        : record.differenceMinutes < 0
+          ? 'undertime'
+          : 'on_target'
+    }
+
+    return record.save()
+  },
+
   /**
    * Process a punch pushed from biometric / RFID attendance hardware
    */
   async recordHardwarePunch(payload: IHardwarePunchDTO) {
     const punchDate = new Date(payload.punchTime)
-    const dateStr = punchDate.toISOString().split('T')[0] // YYYY-MM-DD
-
-    // 1. Resolve User
-    let userId = payload.userId
-    if (!userId && payload.employeeCode) {
-      const user = await User.findOne({
-        $or: [{ employeeCode: payload.employeeCode }, { email: payload.employeeCode }]
-      })
-      if (user) {
-        userId = user._id.toString()
-      }
+    if (!Number.isFinite(punchDate.getTime())) {
+      const error = new Error('Invalid punch timestamp.') as Error & { statusCode: number }
+      error.statusCode = 400
+      throw error
     }
-
-    if (!userId) {
-      throw new Error(`Unable to resolve employee for code/id: ${payload.employeeCode || payload.userId}`)
-    }
-
-    const user = await User.findById(userId).populate('shift', 'shiftTitle startAt endAt')
-    const shift = user?.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
+    const dateStr = getDateKey(punchDate)
     const registeredDevice = await AttendanceDevice.findOne({ deviceId: payload.deviceId })
+      .select('+apiKey')
+    const invalidDevice = new Error('Device authentication failed.') as Error & { statusCode: number }
+    invalidDevice.statusCode = 401
+    if (!registeredDevice || registeredDevice.status === 'inactive') {
+      throw invalidDevice
+    }
+    if (!verifyAttendanceDeviceApiKey(registeredDevice.apiKey, payload.apiKey)) {
+      throw invalidDevice
+    }
+
+    if (!payload.employeeCode) {
+      const error = new Error('Employee code is required.') as Error & { statusCode: number }
+      error.statusCode = 400
+      throw error
+    }
+
+    const user = await User.findOne({
+      $or: [{ employeeCode: payload.employeeCode }, { email: payload.employeeCode }],
+      status: 'active',
+      isDeleted: { $ne: true }
+    }).populate('shift', 'shiftTitle startAt endAt')
+    const userId = user?._id.toString()
+    if (!user || !userId) {
+      const error = new Error('Unable to resolve an active employee for this device.') as Error & { statusCode: number }
+      error.statusCode = 404
+      throw error
+    }
+    const shift = user?.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
 
     // 2. Fetch or initialize today's attendance document
     let record = await Attendance.findOne({ userId, date: dateStr })
@@ -52,9 +201,8 @@ export const attendanceService = {
       punchTime: punchDate,
       punchType: payload.punchType,
       deviceId: payload.deviceId,
-      deviceName: payload.deviceName || registeredDevice?.name || payload.deviceId,
+      deviceName: registeredDevice.name,
       verifyMode: payload.verifyMode || 'FINGERPRINT',
-      rawPayload: payload.rawPayload,
       note: `${payload.punchType} recorded via ${payload.verifyMode}`
     }
 
@@ -136,6 +284,9 @@ export const attendanceService = {
     }
 
     await record.save()
+    registeredDevice.lastHeartbeat = new Date()
+    registeredDevice.status = 'online'
+    await registeredDevice.save()
     return record
   },
 
@@ -143,8 +294,39 @@ export const attendanceService = {
    * Get attendance for a user for a specific date (defaults to today)
    */
   async getDailyAttendance(userId: string, dateStr?: string) {
-    const today = dateStr || new Date().toISOString().split('T')[0]
-    return await Attendance.findOne({ userId, date: today })
+    const today = dateStr || getDateKey()
+    const [record, user] = await Promise.all([
+      Attendance.findOne({ userId, date: today }).lean(),
+      User.findById(userId)
+        .select('shift')
+        .populate('shift', 'shiftTitle startAt endAt')
+        .lean()
+    ])
+    if (!record) return null
+
+    const shift = user?.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
+    const shiftName = record.shiftName || shift?.shiftTitle || ''
+    const scheduledStart = record.scheduledStart || shift?.startAt || ''
+    const scheduledEnd = record.scheduledEnd || shift?.endAt || ''
+    const scheduledStartMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(scheduledStart)
+    const actualCheckIn = record.firstCheckIn ? new Date(record.firstCheckIn) : null
+    const lateByMinutes = scheduledStartMatch && actualCheckIn && Number.isFinite(actualCheckIn.getTime())
+      ? Math.max(
+          0,
+          getTimeOfDayMinutes(actualCheckIn) -
+            Number(scheduledStartMatch[1]) * 60 -
+            Number(scheduledStartMatch[2])
+        )
+      : null
+
+    return {
+      ...record,
+      shiftName,
+      scheduledStart,
+      scheduledEnd,
+      lateByMinutes,
+      isLate: lateByMinutes !== null && lateByMinutes > ATTENDANCE_LATE_GRACE_MINUTES
+    }
   },
 
   /**
@@ -181,9 +363,22 @@ export const attendanceService = {
    * Register or update an attendance terminal
    */
   async registerDevice(deviceData: any) {
+    if (typeof deviceData.apiKey !== 'string' || !deviceData.apiKey) {
+      const error = new Error('A device API key is required.') as Error & { statusCode: number }
+      error.statusCode = 400
+      throw error
+    }
+
+    const { apiKey, ...deviceFields } = deviceData
     return await AttendanceDevice.findOneAndUpdate(
       { deviceId: deviceData.deviceId },
-      { $set: { ...deviceData, lastHeartbeat: new Date() } },
+      {
+        $set: {
+          ...deviceFields,
+          apiKey: hashAttendanceDeviceApiKey(apiKey),
+          lastHeartbeat: new Date()
+        }
+      },
       { upsert: true, new: true }
     )
   },
@@ -192,7 +387,11 @@ export const attendanceService = {
    * List all registered hardware devices
    */
   async getDevices() {
-    return await AttendanceDevice.find().sort({ name: 1 })
+    return await AttendanceDevice.find()
+      .select('deviceId name location protocol status lastHeartbeat')
+      .sort({ name: 1 })
+      .limit(100)
+      .lean()
   }
 }
 

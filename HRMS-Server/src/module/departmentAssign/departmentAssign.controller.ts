@@ -1,7 +1,8 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import mongoose from 'mongoose'
-import { logger } from '../../utility/logger.js'
+import { logger } from '../../utils/logger.js'
 import { departmentAssignService } from './departmentAssign.service.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
 
 export const assignDepartmentController = async (
   req: Request,
@@ -123,14 +124,15 @@ export const getAllDepartmentAssignmentsController = async (
   next: NextFunction
 ) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     const filters: Record<string, any> = {}
-    if (req.query.userId) filters.user = req.query.userId
-    if (req.query.dept_id) filters.dept_id = (req.query.dept_id as string).toUpperCase()
-    if (req.query.status) filters.status = req.query.status
+    const userId = asString(req.query.userId, 50)
+    const deptId = asString(req.query.dept_id, 40)
+    const status = asString(req.query.status, 20)
+    if (userId) filters.user = userId
+    if (deptId) filters.dept_id = deptId.toUpperCase()
+    if (status) filters.status = status
 
     const assignments =
       await departmentAssignService.getAllDepartmentAssignments(
@@ -251,9 +253,7 @@ export const getDepartmentAssignmentRecycleBinController = async (
   next: NextFunction
 ) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 10
-    const page = parseInt(req.query.page as string) || 1
-    const skip = (page - 1) * limit
+    const { limit, page, skip } = parsePagination(req.query.page, req.query.limit)
 
     const deletedAssignments =
       await departmentAssignService.getDepartmentAssignmentRecycleBin(

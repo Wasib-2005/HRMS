@@ -28,4 +28,6 @@ const offboardingSchema = new Schema<IOffboarding>(
   { timestamps: true }
 )
 
+offboardingSchema.index({ createdAt: -1 })
+
 export const Offboarding = model<IOffboarding>('Offboarding', offboardingSchema)

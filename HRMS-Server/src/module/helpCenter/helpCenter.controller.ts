@@ -1,10 +1,11 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
 import {
   createTicketService,
   getAllTicketsService,
   getMyTicketsService,
   updateTicketStatusService
 } from './helpCenter.service.js'
+import { parsePagination } from '../../utils/query.util.js'
 
 export const createTicketController = async (
   req: Request,
@@ -35,7 +36,10 @@ export const getMyTicketsController = async (
     if (!req.userId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' })
     }
-    const data = await getMyTicketsService(req.userId)
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+      defaultLimit: 50
+    })
+    const data = await getMyTicketsService(req.userId, page, limit)
     res.status(200).json({ success: true, data })
   } catch (error) {
     next(error)
@@ -54,7 +58,10 @@ export const getAllTicketsController = async (
         message: 'Only admins can view all tickets'
       })
     }
-    const data = await getAllTicketsService()
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+      defaultLimit: 50
+    })
+    const data = await getAllTicketsService(page, limit)
     res.status(200).json({ success: true, data })
   } catch (error) {
     next(error)

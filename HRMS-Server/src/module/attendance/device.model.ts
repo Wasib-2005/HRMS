@@ -8,7 +8,7 @@ export interface IAttendanceDevice {
   location?: string
   protocol: 'ADMS' | 'ICLOCK' | 'REST_WEBHOOK' | 'MQTT'
   status: 'online' | 'offline' | 'inactive'
-  apiKey: string
+  apiKey: string // SHA-256 digest; the raw key is only held by the device.
   lastHeartbeat?: Date
   createdAt?: Date
   updatedAt?: Date
@@ -31,7 +31,7 @@ const deviceSchema = new Schema<IAttendanceDevice>(
       enum: ['online', 'offline', 'inactive'],
       default: 'online'
     },
-    apiKey: { type: String, required: true },
+    apiKey: { type: String, required: true, select: false },
     lastHeartbeat: { type: Date, default: Date.now }
   },
   {

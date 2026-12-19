@@ -1,5 +1,6 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
 import { searchRecords } from './search.service.js'
+import { asString } from '../../utils/query.util.js'
 
 export const searchController = {
   async search(req: Request, res: Response, next: NextFunction) {
@@ -8,7 +9,7 @@ export const searchController = {
         return res.status(401).json({ success: false, message: 'Authentication required.' })
       }
 
-      const query = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+      const query = asString(req.query.q, 81) || ''
       if (query.length < 2) {
         return res.status(200).json({ success: true, data: [] })
       }

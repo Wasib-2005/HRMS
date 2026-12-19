@@ -4,12 +4,14 @@ import {
   deleteRoleController,
   getAllRoleController,
   getRoleByIdController,
+  getRolePermissionsController,
   getRoleRecycleBin,
   restoreRoleController,
   updateRoleController
 } from './role.controller.js'
 import { verifyUser } from '../../middlewares/verifyUser.middleware.js'
 import verifyPermissions from '../../middlewares/verifyPermissions.middleware.js'
+import { requireRoles } from '../../middlewares/requireRoles.middleware.js'
 
 const router: Router = Router()
 
@@ -29,6 +31,13 @@ router.get(
 )
 
 router.get(
+  '/permissions',
+  verifyUser,
+  verifyPermissions(['readRoleList']),
+  getRolePermissionsController
+)
+
+router.get(
   '/:id',
   verifyUser,
   verifyPermissions(['readRole']),
@@ -38,6 +47,7 @@ router.get(
 router.post(
   '/',
   verifyUser,
+  requireRoles('Admin'),
   verifyPermissions(['createRole']),
   createRoleController
 )
@@ -45,6 +55,7 @@ router.post(
 router.put(
   '/:id',
   verifyUser,
+  requireRoles('Admin'),
   verifyPermissions(['updateRole']),
   updateRoleController
 )
@@ -52,6 +63,7 @@ router.put(
 router.delete(
   '/:id',
   verifyUser,
+  requireRoles('Admin'),
   verifyPermissions(['deleteRole']),
   deleteRoleController
 )
@@ -59,6 +71,7 @@ router.delete(
 router.patch(
   '/:id/restore',
   verifyUser,
+  requireRoles('Admin'),
   verifyPermissions(['restoreRole']),
   restoreRoleController
 )

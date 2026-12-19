@@ -1,9 +1,14 @@
-import mongoose from 'mongoose'
+﻿import mongoose from 'mongoose'
+import type { Document } from 'mongodb'
+import { randomUUID } from 'node:crypto'
 import User from '../auth/user.model.js'
 import Attendance from '../attendance/attendance.model.js'
-import { LeaveBalance, LeaveRequest } from '../leave/leave.model.js'
+import { LeaveRequest } from '../leave/leave.model.js'
+import { leaveService } from '../leave/leave.service.js'
 import { Task } from '../task/task.model.js'
-import { auth } from '../../config/auth.config.js'
+import { auth, authMongoClient } from '../../config/auth.config.js'
+import Role from '../role/role.model.js'
+import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
 import DepartmentAssign from '../departmentAssign/departmentAssign.model.js'
 import {
   assignDepartmentService,
@@ -16,6 +21,75 @@ import type {
   UpdateEmployeeDTO,
   EmployeeQueryOptions
 } from './employee.interface.js'
+import { getDateKey } from '../../utils/date.util.js'
+import { escapeRegex } from '../../utils/query.util.js'
+
+interface EmployeeUserFields {
+  _id: mongoose.Types.ObjectId
+  name?: string
+  email: string
+  role?: string
+  status?: string
+  shift?: mongoose.Types.ObjectId | null
+  createdAt?: Date
+}
+
+type EmployeeUserDocument = mongoose.HydratedDocument<EmployeeUserFields>
+
+const employeeError = (message: string, statusCode: number) => {
+  const error = new Error(message) as Error & { statusCode: number }
+  error.statusCode = statusCode
+  return error
+}
+
+const isAssignableRole = async (role: string) =>
+  SYSTEM_ROLES.includes(role as (typeof SYSTEM_ROLES)[number]) ||
+  Boolean(await Role.exists({ name: role, status: 'active', isDeleted: false }))
+
+const removeFailedSignup = async (userId: mongoose.Types.ObjectId) => {
+  const id = userId.toString()
+  const userIds = { $in: [id, userId] }
+  await Promise.all([
+    authMongoClient.db().collection('account').deleteMany({ userId: userIds }),
+    authMongoClient.db().collection('session').deleteMany({ userId: userIds })
+  ])
+  await User.deleteOne({ _id: userId })
+}
+
+const revokeUserSessions = async (userId: mongoose.Types.ObjectId) => {
+  const id = userId.toString()
+  await authMongoClient.db().collection('session').deleteMany({
+    userId: { $in: [id, userId] }
+  })
+}
+
+const acquireAdminMutationLock = async () => {
+  const locks = authMongoClient.db().collection<
+    Document & { _id: string; token: string; expiresAt?: Date }
+  >('system_locks')
+  const token = randomUUID()
+  try {
+    await locks.findOneAndUpdate(
+      {
+        _id: 'active-admin-mutation',
+        $or: [{ expiresAt: { $lte: new Date() } }, { expiresAt: { $exists: false } }]
+      },
+      {
+        $set: { token, expiresAt: new Date(Date.now() + 2 * 60 * 1000) }
+      },
+      { upsert: true, returnDocument: 'after' }
+    )
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) {
+      throw employeeError('Another administrator change is in progress. Try again shortly.', 409)
+    }
+    throw error
+  }
+
+  return async () => {
+    await locks.deleteOne({ _id: 'active-admin-mutation', token })
+  }
+}
 
 export const employeeService = {
   /**
@@ -26,6 +100,15 @@ export const employeeService = {
     creator: { id: string; email: string; role: string }
   ) {
     const { name, email, password, role = 'Employee', dept_id, shiftId, status = 'active' } = data
+    if (!(await isAssignableRole(role))) {
+      throw employeeError('The selected role is not active or does not exist.', 400)
+    }
+    if (role === 'Admin' && creator.role !== 'Admin') {
+      throw employeeError('Only an Admin can assign the Admin role.', 403)
+    }
+    if (status !== 'active' && status !== 'disabled') {
+      throw employeeError('Invalid employee status.', 400)
+    }
 
     // 1. Check if email already registered
     const existing = await User.findOne({ email: email.toLowerCase() })
@@ -36,28 +119,46 @@ export const employeeService = {
     }
 
     // 2. Create user with credentials via Better Auth
-    await auth.api.signUpEmail({
-      body: {
-        name,
-        email: email.toLowerCase(),
-        password
-      }
-    })
+    let createdUser: EmployeeUserDocument | null = null
+    let signupUserId: string | undefined
+    try {
+      const signupResult = await auth.api.signUpEmail({
+        body: {
+          name,
+          email: email.toLowerCase(),
+          password
+        }
+      })
+      signupUserId = signupResult.user.id
 
-    // 3. Retrieve created user to set role and status
-    const createdUser = await User.findOne({ email: email.toLowerCase() })
-    if (!createdUser) {
-      const error: any = new Error('Failed to retrieve user after Better Auth signup.')
-      error.statusCode = 500
+      // Retrieve the Better Auth record before applying application-specific fields.
+      createdUser = await User.findById(signupUserId).exec()
+      if (!createdUser) {
+        throw new Error('Failed to retrieve user after Better Auth signup.')
+      }
+
+      createdUser.role = role
+      createdUser.status = status
+      if (shiftId && mongoose.Types.ObjectId.isValid(shiftId)) {
+        createdUser.shift = new mongoose.Types.ObjectId(shiftId)
+      }
+      await createdUser.save()
+      if (status === 'disabled') {
+        await revokeUserSessions(createdUser._id)
+      }
+    } catch (error) {
+      if (signupUserId && mongoose.Types.ObjectId.isValid(signupUserId)) {
+        const signupUser = createdUser || await User.findById(signupUserId)
+        if (signupUser) {
+          await removeFailedSignup(signupUser._id)
+        }
+      }
       throw error
     }
 
-    createdUser.role = role
-    createdUser.status = status
-    if (shiftId && mongoose.Types.ObjectId.isValid(shiftId)) {
-      createdUser.shift = new mongoose.Types.ObjectId(shiftId)
+    if (!createdUser) {
+      throw new Error('Failed to retrieve user after Better Auth signup.')
     }
-    await createdUser.save()
 
     // 4. Assign department if dept_id is provided
     let assignedDept: any = null
@@ -114,7 +215,8 @@ export const employeeService = {
       search,
       role,
       status,
-      dept_id
+      dept_id,
+      shiftId
     } = options
 
     const skip = (page - 1) * limit
@@ -123,9 +225,10 @@ export const employeeService = {
     }
 
     if (search) {
+      const prefixSearch = new RegExp(`^${escapeRegex(search)}`, 'i')
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } }
+        { name: prefixSearch },
+        { email: prefixSearch }
       ]
     }
 
@@ -135,6 +238,15 @@ export const employeeService = {
 
     if (status) {
       filter.status = status
+    }
+
+    if (shiftId === 'unassigned') {
+      filter.shift = null
+    } else if (shiftId) {
+      if (!mongoose.Types.ObjectId.isValid(shiftId)) {
+        throw employeeError('Invalid shift filter.', 400)
+      }
+      filter.shift = new mongoose.Types.ObjectId(shiftId)
     }
 
     // If filtering by department, look up user IDs from DepartmentAssign
@@ -243,7 +355,7 @@ export const employeeService = {
   async getEmployeeActivity(id: string) {
     const employee = await this.getEmployeeById(id)
     const userId = new mongoose.Types.ObjectId(id)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = getDateKey()
 
     const [attendanceResults, leaveResults, leaveBalance, taskResults] =
       await Promise.all([
@@ -346,7 +458,7 @@ export const employeeService = {
             }
           }
         ]),
-        LeaveBalance.findOne({ employeeEmail: employee.email }).lean(),
+        leaveService.getBalances(employee.email),
         Task.aggregate([
           { $match: { employeeEmail: employee.email } },
           {
@@ -392,16 +504,7 @@ export const employeeService = {
         attendance: attendanceStats,
         leaves: {
           ...leaveStats,
-          balance: leaveBalance
-            ? {
-                casualRemaining: leaveBalance.casualRemaining,
-                casualTotal: leaveBalance.casualTotal,
-                medicalRemaining: leaveBalance.medicalRemaining,
-                medicalTotal: leaveBalance.medicalTotal,
-                earnedRemaining: leaveBalance.earnedRemaining,
-                earnedTotal: leaveBalance.earnedTotal
-              }
-            : null
+          balance: leaveBalance ?? null
         },
         tasks: {
           total: taskStats.total,
@@ -441,11 +544,46 @@ export const employeeService = {
       throw error
     }
 
+    const releaseAdminLock =
+      data.role !== undefined || data.status !== undefined
+        ? await acquireAdminMutationLock()
+        : null
+    try {
     const user = await User.findById(id)
     if (!user) {
       const error: any = new Error('Employee not found.')
       error.statusCode = 404
       throw error
+    }
+
+    const isSelf = user._id.toString() === updater.id
+    if (isSelf && (data.role !== undefined || data.status !== undefined)) {
+      throw employeeError('You cannot change your own role or account status.', 403)
+    }
+    if (data.role !== undefined) {
+      if (!(await isAssignableRole(data.role))) {
+        throw employeeError('The selected role is not active or does not exist.', 400)
+      }
+      if (data.role === 'Admin' && updater.role !== 'Admin') {
+        throw employeeError('Only an Admin can assign the Admin role.', 403)
+      }
+    }
+    if (data.status !== undefined && data.status !== 'active' && data.status !== 'disabled') {
+      throw employeeError('Invalid employee status.', 400)
+    }
+    const removesActiveAdmin =
+      user.role === 'Admin' &&
+      user.status === 'active' &&
+      (data.role !== undefined && data.role !== 'Admin' || data.status === 'disabled')
+    if (removesActiveAdmin) {
+      const activeAdmins = await User.countDocuments({
+        role: 'Admin',
+        status: 'active',
+        isDeleted: { $ne: true }
+      })
+      if (activeAdmins <= 1) {
+        throw employeeError('The last active Admin cannot be demoted or disabled.', 400)
+      }
     }
 
     const updates: Record<string, any> = {}
@@ -493,6 +631,10 @@ export const employeeService = {
       .populate('shift')
       .lean()
 
+    if (updates.status === 'disabled') {
+      await revokeUserSessions(user._id)
+    }
+
     // Record audit log
     await auditLogService.logEvent({
       actorId: updater.id,
@@ -505,6 +647,9 @@ export const employeeService = {
     })
 
     return updatedUser
+    } finally {
+      if (releaseAdminLock) await releaseAdminLock()
+    }
   },
 
   /**
@@ -520,6 +665,8 @@ export const employeeService = {
       throw error
     }
 
+    const releaseAdminLock = await acquireAdminMutationLock()
+    try {
     const user = await User.findById(id)
     if (!user) {
       const error: any = new Error('Employee not found.')
@@ -527,10 +674,25 @@ export const employeeService = {
       throw error
     }
 
+    if (user._id.toString() === deleter.id) {
+      throw employeeError('You cannot deactivate your own account.', 403)
+    }
+    if (user.role === 'Admin' && user.status === 'active') {
+      const activeAdmins = await User.countDocuments({
+        role: 'Admin',
+        status: 'active',
+        isDeleted: { $ne: true }
+      })
+      if (activeAdmins <= 1) {
+        throw employeeError('The last active Admin cannot be deactivated.', 400)
+      }
+    }
+
     user.status = 'disabled'
     user.isDeleted = true
     user.deletedAt = new Date()
     await user.save()
+    await revokeUserSessions(user._id)
 
     // Deactivate active department assignment
     await DepartmentAssign.updateMany(
@@ -552,6 +714,9 @@ export const employeeService = {
     return {
       message: 'Employee account deactivated successfully.',
       id
+    }
+    } finally {
+      await releaseAdminLock()
     }
   }
 }

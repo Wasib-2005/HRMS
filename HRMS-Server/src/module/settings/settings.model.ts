@@ -30,11 +30,6 @@ const userSettingsSchema = new Schema<IUserSettings>(
       required: true,
       unique: true
     },
-    theme: {
-      type: String,
-      enum: ['light', 'dark', 'system'],
-      default: 'light'
-    },
     emailNotifications: { type: Boolean, default: true },
     pushNotifications: { type: Boolean, default: true },
     language: { type: String, default: 'en', trim: true },

@@ -1,10 +1,12 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
+import mongoose from 'mongoose'
 import {
   getRecycleBinItemsService,
   permanentDeleteRecycleBinItemService,
   restoreRecycleBinItemService,
   type RecycleBinEntityType
 } from './recycleBin.service.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
 
 const VALID_TYPES: RecycleBinEntityType[] = [
   'department',
@@ -28,15 +30,21 @@ export const getRecycleBinItemsController = async (
         message: 'Only admins can access the recycle bin'
       })
     }
-    const typeParam = req.query.type as string | undefined
+    const typeParam = asString(req.query.type, 40)
     if (typeParam && !isValidType(typeParam)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid entity type'
       })
     }
+    const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+      defaultLimit: 50,
+      maxSkip: 10_000
+    })
     const data = await getRecycleBinItemsService(
-      typeParam as RecycleBinEntityType | undefined
+      typeParam as RecycleBinEntityType | undefined,
+      page,
+      limit
     )
     res.status(200).json({ success: true, data })
   } catch (error) {
@@ -63,6 +71,9 @@ export const restoreRecycleBinItemController = async (
         success: false,
         message: 'Invalid entity type'
       })
+    }
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid item ID' })
     }
     const data = await restoreRecycleBinItemService(type, id)
     if (!data) {
@@ -100,6 +111,9 @@ export const permanentDeleteRecycleBinItemController = async (
         success: false,
         message: 'Invalid entity type'
       })
+    }
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid item ID' })
     }
     const data = await permanentDeleteRecycleBinItemService(type, id)
     if (!data) {

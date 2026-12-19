@@ -3,6 +3,7 @@ import type { Types } from 'mongoose'
 export type PunchType = 'CHECK_IN' | 'CHECK_OUT' | 'BREAK_START' | 'BREAK_END'
 export type VerifyMode = 'FINGERPRINT' | 'FACE' | 'RFID_CARD' | 'PASSWORD' | 'MANUAL_CORRECTION'
 export type AttendanceStatus = 'present' | 'absent' | 'half_day' | 'late' | 'undertime' | 'overtime' | 'on_target'
+export const ATTENDANCE_LATE_GRACE_MINUTES = 15
 
 export interface IPunchLog {
   _id?: Types.ObjectId
@@ -60,7 +61,7 @@ export interface AttendanceInterface {
 }
 
 export interface IHardwarePunchDTO {
-  apiKey?: string
+  apiKey: string
   deviceId: string
   deviceName?: string
   employeeCode?: string

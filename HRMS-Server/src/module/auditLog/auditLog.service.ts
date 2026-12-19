@@ -1,6 +1,7 @@
-import AuditLog from './auditLog.model.js'
+﻿import AuditLog from './auditLog.model.js'
 import type { AuditLogInterface, IAuditLogQueryOptions } from './auditLog.interface.js'
-import { logger } from '../../utility/logger.js'
+import { logger } from '../../utils/logger.js'
+import { escapeRegex } from '../../utils/query.util.js'
 
 export const auditLogService = {
   /**
@@ -42,7 +43,7 @@ export const auditLogService = {
       filter.action = action
     }
     if (actorEmail) {
-      filter.actorEmail = { $regex: actorEmail, $options: 'i' }
+      filter.actorEmail = { $regex: escapeRegex(actorEmail), $options: 'i' }
     }
     if (targetResource) {
       filter.targetResource = targetResource

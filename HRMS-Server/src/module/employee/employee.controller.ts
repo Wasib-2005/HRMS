@@ -1,7 +1,42 @@
-import type { Request, Response, NextFunction } from 'express'
+﻿import type { Request, Response, NextFunction } from 'express'
 import { employeeService } from './employee.service.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
+import { User } from '../auth/user.model.js'
+import {
+  isValidPassword,
+  PASSWORD_POLICY_MESSAGE
+} from '../../utils/password.util.js'
 
 export const employeeController = {
+  async updateMyProfile(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.userId) {
+        return res.status(401).json({ success: false, message: 'Unauthorized' })
+      }
+      const name = req.body?.name
+      if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: 'Username must be between 1 and 100 characters.'
+        })
+      }
+
+      const updated = await User.findByIdAndUpdate(
+        req.userId,
+        { $set: { name: name.trim() } },
+        { new: true, runValidators: true }
+      )
+        .select('_id name email role status')
+        .lean()
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Profile not found.' })
+      }
+      return res.status(200).json({ success: true, data: updated })
+    } catch (error) {
+      next(error)
+    }
+  },
+
   /**
    * Create new employee
    */
@@ -26,10 +61,10 @@ export const employeeController = {
         })
       }
 
-      if (!password || password.length < 8) {
+      if (typeof password !== 'string' || !isValidPassword(password)) {
         return res.status(400).json({
           success: false,
-          message: 'Password must be at least 8 characters long.'
+          message: PASSWORD_POLICY_MESSAGE
         })
       }
 
@@ -67,20 +102,21 @@ export const employeeController = {
    */
   async getAllEmployees(req: Request, res: Response, next: NextFunction) {
     try {
-      const page = parseInt(req.query.page as string) || 1
-      const limit = parseInt(req.query.limit as string) || 10
-      const search = req.query.search as string
-      const role = req.query.role as string
-      const status = req.query.status as string
-      const dept_id = req.query.dept_id as string
+      const { page, limit } = parsePagination(req.query.page, req.query.limit)
+      const search = asString(req.query.search, 80)
+      const role = asString(req.query.role, 40)
+      const status = asString(req.query.status, 20)
+      const dept_id = asString(req.query.dept_id, 40)
+      const shiftId = asString(req.query.shiftId, 50)
 
       const result = await employeeService.getAllEmployees({
         page,
         limit,
-        search,
-        role,
-        status,
-        dept_id
+        ...(search !== undefined ? { search } : {}),
+        ...(role !== undefined ? { role } : {}),
+        ...(status !== undefined ? { status } : {}),
+        ...(dept_id !== undefined ? { dept_id } : {}),
+        ...(shiftId !== undefined ? { shiftId } : {})
       })
 
       res.status(200).json({

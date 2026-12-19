@@ -1,21 +1,25 @@
-import { Router } from 'express'
+﻿import { Router } from 'express'
 import { attendanceController } from './attendance.controller.js'
 import { verifyUser } from '../../middlewares/verifyUser.middleware.js'
 import Attendance from './attendance.model.js'
 import User from '../auth/user.model.js'
 import { LeaveRequest } from '../leave/leave.model.js'
 import DepartmentAssign from '../departmentAssign/departmentAssign.model.js'
+import { requireRoles } from '../../middlewares/requireRoles.middleware.js'
+import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js'
+import { ATTENDANCE_LATE_GRACE_MINUTES } from './attendance.interface.js'
+import { getDateKey, getTimeOfDayMinutes, getWeekdayNumber } from '../../utils/date.util.js'
 
 const router = Router()
+const devicePunchRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 60 })
 
-// Public / Machine-to-Machine hardware device punch ingestion endpoint
-router.post('/device-punch', attendanceController.handleHardwarePunch)
-router.post('/hardware-webhook', attendanceController.handleHardwarePunch)
+router.post('/device-punch', devicePunchRateLimit, attendanceController.handleHardwarePunch)
+router.post('/hardware-webhook', devicePunchRateLimit, attendanceController.handleHardwarePunch)
 
 // Authenticated user endpoints (requires user session)
 router.get('/today', verifyUser, attendanceController.getTodayAttendance)
 router.get('/history', verifyUser, attendanceController.getAttendanceHistory)
-router.get('/devices', verifyUser, attendanceController.listDevices)
+router.get('/devices', verifyUser, requireRoles('Admin', 'HR'), attendanceController.listDevices)
 
 // Company Attendance Roster (Admin & HR)
 router.get('/roster', verifyUser, async (req, res, next) => {
@@ -24,8 +28,8 @@ router.get('/roster', verifyUser, async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Forbidden' })
     }
     const now = new Date()
-    const today = now.toISOString().slice(0, 10)
-    const weekday = now.getUTCDay() || 7
+    const today = getDateKey(now)
+    const weekday = getWeekdayNumber(now)
     const employees = await User.find({
       role: 'Employee',
       status: { $ne: 'disabled' },
@@ -103,7 +107,7 @@ router.post('/live-punch', verifyUser, async (req, res, next) => {
     }
     const shift = user.shift as { shiftTitle?: string; startAt?: string; endAt?: string } | null
     const now = new Date()
-    const today = now.toISOString().slice(0, 10)
+    const today = getDateKey(now)
 
     let record: any = await Attendance.findOne({ userId, date: today })
     const existingPunches = record?.punches || []
@@ -182,9 +186,9 @@ router.post('/live-punch', verifyUser, async (req, res, next) => {
         const startHour = Number(startHourText)
         const startMinute = Number(startMinuteText)
         const scheduledStart = startHour * 60 + startMinute
-        const actualStart = now.getHours() * 60 + now.getMinutes()
+        const actualStart = getTimeOfDayMinutes(now)
         if (Number.isFinite(scheduledStart)) {
-          record.status = actualStart > scheduledStart + 15 ? 'late' : 'present'
+          record.status = actualStart > scheduledStart + ATTENDANCE_LATE_GRACE_MINUTES ? 'late' : 'present'
         }
       } else if (record.lastCheckOut) {
         record.status = record.differenceMinutes > 0
@@ -202,42 +206,7 @@ router.post('/live-punch', verifyUser, async (req, res, next) => {
   }
 })
 
-// Time Correction Request
-router.post('/correction-request', verifyUser, async (req, res, next) => {
-  try {
-    const userId = req.userId
-    const { date, requestedCheckIn, requestedCheckOut, reason } = req.body
-    if (!date || !reason) {
-      return res.status(400).json({
-        success: false,
-        message: 'Date and reason are required'
-      })
-    }
-    const record: any = await Attendance.findOneAndUpdate(
-      { userId, date },
-      {
-        $push: {
-          punches: {
-            punchTime: requestedCheckIn ? new Date(`${date}T${requestedCheckIn}`) : new Date(),
-            punchType: 'CHECK_IN',
-            deviceId: 'CORRECTION',
-            deviceName: 'Time Correction Request',
-            verifyMode: 'MANUAL_CORRECTION',
-            note: `Correction: ${requestedCheckIn || ''} - ${requestedCheckOut || ''} | ${reason}`
-          }
-        }
-      },
-      { new: true, upsert: true }
-    )
-    res.status(200).json({
-      success: true,
-      message: 'Time correction request submitted',
-      data: record
-    })
-  } catch (error) {
-    next(error)
-  }
-})
+router.post('/correction-request', verifyUser, attendanceController.submitCorrection)
 
 export const attendanceRoutes = router
 export default attendanceRoutes

@@ -67,6 +67,7 @@ const payslipSchema = new Schema<IPayslipRecord>(
 );
 
 payslipSchema.index({ employeeEmail: 1, periodKey: 1 }, { unique: true });
+payslipSchema.index({ periodKey: -1, createdAt: -1 });
 
 export const Payslip =
   (mongoose.models.Payslip as mongoose.Model<IPayslipRecord>) ||

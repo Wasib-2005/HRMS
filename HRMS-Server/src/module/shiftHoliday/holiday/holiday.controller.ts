@@ -1,6 +1,7 @@
-import type { NextFunction, Request, Response } from 'express'
+﻿import type { NextFunction, Request, Response } from 'express'
 import Holiday from './holiday.model.js'
 import { logger } from '../../../config/index.js'
+import { asString, parsePagination } from '../../../utils/query.util.js'
 
 export const getAllHolidaysController = async (
   req: Request,
@@ -11,7 +12,8 @@ export const getAllHolidaysController = async (
     const userId = req.userId
     const username = req.username
 
-    const { month, year, limit: limitQuery, page: pageQuery } = req.query
+    const month = asString(req.query.month, 2)
+    const year = asString(req.query.year, 4)
 
     logger.info({
       message: 'Fetching holidays with filters',
@@ -25,13 +27,27 @@ export const getAllHolidaysController = async (
 
     // --- Year & Month Filtering ---
     if (year) {
-      const targetYear = parseInt(year as string)
+      const targetYear = Number(year)
+      const targetMonthInput = month ? Number(month) : undefined
+      if (
+        !/^\d{4}$/.test(year) ||
+        targetYear < 1900 ||
+        targetYear > 9999 ||
+        (targetMonthInput !== undefined &&
+          (!Number.isInteger(targetMonthInput) ||
+            targetMonthInput < 1 ||
+            targetMonthInput > 12))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Year or month filter is invalid.'
+        })
+      }
       let startDateRange: Date
       let endDateRange: Date
 
       if (month) {
-        // Specific month in a specific year (month is 1-12)
-        const targetMonth = parseInt(month as string) - 1
+        const targetMonth = Number(month) - 1
         startDateRange = new Date(
           Date.UTC(targetYear, targetMonth, 1, 0, 0, 0, 0)
         )
@@ -50,17 +66,17 @@ export const getAllHolidaysController = async (
       }
     }
 
-    let query = Holiday.find(filter)
-
-    // --- Optional Pagination ---
-    // Pagination is only applied if 'limit' or 'page' are passed in the query string
-    const hasPagination = limitQuery !== undefined || pageQuery !== undefined
-    if (hasPagination) {
-      const limit = parseInt(limitQuery as string) || 10
-      const page = parseInt(pageQuery as string) || 1
-      const skip = (page - 1) * limit
-      query = query.skip(skip).limit(limit)
+    if (month && !year) {
+      return res.status(400).json({
+        success: false,
+        message: 'A year is required when filtering by month.'
+      })
     }
+    const { limit, skip } = parsePagination(req.query.page, req.query.limit)
+    const query = Holiday.find(filter)
+      .sort({ startDate: 1 })
+      .skip(skip)
+      .limit(limit)
 
     const holidays = await query.lean()
 

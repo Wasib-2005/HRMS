@@ -1,7 +1,8 @@
-import Attendance from '../attendance/attendance.model.js'
+﻿import Attendance from '../attendance/attendance.model.js'
 import { LeaveRequest } from '../leave/leave.model.js'
 import { Task } from '../task/task.model.js'
 import User from '../auth/user.model.js'
+import { escapeRegex } from '../../utils/query.util.js'
 
 export type GlobalSearchResultType = 'employee' | 'leave' | 'task' | 'attendance'
 
@@ -18,8 +19,6 @@ interface SearchActor {
   email: string
   role: string
 }
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export const searchRecords = async (query: string, actor: SearchActor) => {
   const search = new RegExp(escapeRegex(query), 'i')
@@ -63,7 +62,7 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
     { status: search },
     { shiftName: search }
   ]
-  const today = new Date().toISOString().slice(0, 10)
+  const today = getDateKey()
   const attendanceFilter = isManager
     ? {
         date: today,
@@ -120,7 +119,7 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
       id: String(employee._id),
       type: 'employee' as const,
       title: employee.name || employee.email,
-      description: `${employee.email} · ${employee.role}`,
+      description: `${employee.email} Â· ${employee.role}`,
       href: `/employees?search=${encodeURIComponent(employee.name || employee.email)}`
     })),
     ...leaves.map((leave) => {
@@ -128,8 +127,8 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
       return {
         id: String(leave._id),
         type: 'leave' as const,
-        title: `${leave.leaveType} · ${leave.status}`,
-        description: `${leave.employeeName} · ${leave.startDate} – ${leave.endDate} · ${leave.workingDays} days`,
+        title: `${leave.leaveType} Â· ${leave.status}`,
+        description: `${leave.employeeName} Â· ${leave.startDate} â€“ ${leave.endDate} Â· ${leave.workingDays} days`,
         href: isManager
           ? ownerId
             ? `/employees?employeeId=${encodeURIComponent(ownerId)}&leaveId=${encodeURIComponent(String(leave._id))}`
@@ -141,7 +140,7 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
       id: String(task._id),
       type: 'task' as const,
       title: task.title,
-      description: `${task.isCompleted ? 'Completed' : 'Active'} · ${task.category} · ${task.dueDateLabel}`,
+      description: `${task.isCompleted ? 'Completed' : 'Active'} Â· ${task.category} Â· ${task.dueDateLabel}`,
       href: `/tasks?search=${encodeURIComponent(task.title)}`
     })),
     ...attendance.map((record) => {
@@ -149,8 +148,8 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
       return {
         id: String(record._id),
         type: 'attendance' as const,
-        title: `Attendance · ${record.status}`,
-        description: `${record.date}${employee ? ` · ${employee.name || employee.email}` : ''}`,
+        title: `Attendance Â· ${record.status}`,
+        description: `${record.date}${employee ? ` Â· ${employee.name || employee.email}` : ''}`,
         href: isManager
           ? `/attendance?search=${encodeURIComponent(employee?.email || '')}`
           : `/attendance?date=${encodeURIComponent(record.date)}`
@@ -160,3 +159,4 @@ export const searchRecords = async (query: string, actor: SearchActor) => {
 
   return results
 }
+import { getDateKey } from '../../utils/date.util.js'

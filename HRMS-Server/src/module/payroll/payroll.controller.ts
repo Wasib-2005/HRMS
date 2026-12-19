@@ -1,5 +1,6 @@
-import type { Request, Response, NextFunction } from 'express';
+﻿import type { Request, Response, NextFunction } from 'express';
 import { payrollService } from './payroll.service.js';
+import { parsePagination } from '../../utils/query.util.js';
 
 export const payrollController = {
   /**
@@ -11,7 +12,10 @@ export const payrollController = {
       if (!email) {
         return res.status(401).json({ success: false, message: 'Authentication required.' });
       }
-      const payslips = await payrollService.getEmployeePayslips(email);
+      const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 50
+      });
+      const payslips = await payrollService.getEmployeePayslips(email, page, limit);
 
       res.status(200).json({
         success: true,
@@ -98,7 +102,10 @@ export const payrollController = {
    */
   async getAllPayroll(req: Request, res: Response, next: NextFunction) {
     try {
-      const records = await payrollService.getAllRecords();
+      const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 50
+      });
+      const records = await payrollService.getAllRecords(page, limit);
 
       res.status(200).json({
         success: true,

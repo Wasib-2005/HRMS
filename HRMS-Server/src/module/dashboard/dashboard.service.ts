@@ -1,4 +1,4 @@
-import { Attendance } from '../attendance/attendance.model.js';
+﻿import { Attendance } from '../attendance/attendance.model.js';
 import { Task } from '../task/task.model.js';
 
 function formatDuration(minutes?: number) {
@@ -18,24 +18,29 @@ function formatTimeFromMinutes(minutes: number) {
 export const dashboardService = {
   async getEmployeeDashboardMetrics(userId: string, employeeEmail: string) {
     const now = new Date();
-    const todayKey = now.toISOString().slice(0, 10);
+    const todayKey = getDateKey(now);
     const monthKey = todayKey.slice(0, 7);
     const [yearText, monthText] = monthKey.split('-');
     const nextMonthKey = new Date(Date.UTC(Number(yearText), Number(monthText), 1))
       .toISOString()
       .slice(0, 7);
 
-    const [todayAttendance, monthAttendance, tasks] = await Promise.all([
-      Attendance.findOne({ userId, date: todayKey }),
+    const [todayAttendance, monthAttendance, taskCount, completedTaskCount] = await Promise.all([
+      Attendance.findOne({ userId, date: todayKey })
+        .select('status firstCheckIn lastCheckOut targetWorkMinutes effectiveWorkedMinutes')
+        .lean(),
       Attendance.find({
         userId,
         date: { $gte: `${monthKey}-01`, $lt: `${nextMonthKey}-01` }
-      }).sort({ date: -1 }),
-      Task.find({ employeeEmail })
+      })
+        .select('date status firstCheckIn lastCheckOut effectiveWorkedMinutes')
+        .sort({ date: -1 })
+        .lean(),
+      Task.countDocuments({ employeeEmail }),
+      Task.countDocuments({ employeeEmail, isCompleted: true })
     ]);
 
     const checkInRecords = monthAttendance.filter((record) => record.firstCheckIn);
-    const completedTasks = tasks.filter((task) => task.isCompleted).length;
     const targetMinutes = todayAttendance?.targetWorkMinutes || null;
     const workedMinutes = todayAttendance?.effectiveWorkedMinutes;
     const checkInMinutes = checkInRecords
@@ -82,13 +87,16 @@ export const dashboardService = {
         averageCheckOut: average(checkOutMinutes) === null ? null : formatTimeFromMinutes(average(checkOutMinutes)!)
       },
       taskStats: {
-        activeTasksCount: tasks.length - completedTasks,
-        completedTasksCount: completedTasks,
-        totalTasksCount: tasks.length,
-        completionRate: tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0
+        activeTasksCount: taskCount - completedTaskCount,
+        completedTasksCount: completedTaskCount,
+        totalTasksCount: taskCount,
+        completionRate: taskCount
+          ? Math.round((completedTaskCount / taskCount) * 100)
+          : 0
       }
     };
   }
 };
 
 export default dashboardService;
+import { getDateKey } from '../../utils/date.util.js'

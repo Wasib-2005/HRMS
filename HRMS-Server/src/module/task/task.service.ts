@@ -1,9 +1,28 @@
-import { Task } from './task.model.js';
-import type { TaskCategory, TaskPriority } from './task.interface.js';
+﻿import type { FilterQuery } from 'mongoose'
+import { Task } from './task.model.js'
+import type { ITask, TaskCategory, TaskPriority } from './task.interface.js'
+import { escapeRegex } from '../../utils/query.util.js'
 
 export const taskService = {
-  async getEmployeeTasks(employeeEmail: string) {
-    return Task.find({ employeeEmail }).sort({ order: 1, createdAt: -1 });
+  async getEmployeeTasks(
+    employeeEmail: string,
+    page = 1,
+    limit = 50,
+    search?: string
+  ) {
+    const filter: FilterQuery<ITask> = { employeeEmail };
+    if (search) {
+      filter.title = { $regex: escapeRegex(search), $options: 'i' };
+    }
+    const [tasks, total] = await Promise.all([
+      Task.find(filter)
+        .sort({ order: 1, createdAt: -1, _id: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Task.countDocuments(filter)
+    ]);
+    return { tasks, total };
   },
 
   async createTask(data: {
@@ -45,13 +64,16 @@ export const taskService = {
   },
 
   async getMetrics(employeeEmail: string) {
-    const all = await Task.find({ employeeEmail });
-    const completed = all.filter((task) => task.isCompleted).length;
+    const filter = { employeeEmail };
+    const [total, completed] = await Promise.all([
+      Task.countDocuments(filter),
+      Task.countDocuments({ ...filter, isCompleted: true })
+    ]);
     return {
-      total: all.length,
-      active: all.length - completed,
+      total,
+      active: total - completed,
       completed,
-      percentage: all.length > 0 ? Math.round((completed / all.length) * 100) : 0,
+      percentage: total > 0 ? Math.round((completed / total) * 100) : 0,
     };
   },
 };

@@ -1,5 +1,6 @@
-import type { Request, Response, NextFunction } from 'express';
+﻿import type { Request, Response, NextFunction } from 'express';
 import { taskService } from './task.service.js';
+import { asString, parsePagination } from '../../utils/query.util.js';
 
 export const taskController = {
   /**
@@ -11,12 +12,22 @@ export const taskController = {
       if (!email) {
         return res.status(401).json({ success: false, message: 'Authentication required.' });
       }
-      const tasks = await taskService.getEmployeeTasks(email);
+      const { page, limit } = parsePagination(req.query.page, req.query.limit, {
+        defaultLimit: 50
+      });
+      const search = asString(req.query.search, 80);
+      const result = await taskService.getEmployeeTasks(email, page, limit, search);
 
       res.status(200).json({
         success: true,
         message: 'Tasks retrieved successfully.',
-        data: tasks,
+        data: result.tasks,
+        pagination: {
+          page,
+          limit,
+          total: result.total,
+          pages: Math.ceil(result.total / limit)
+        }
       });
     } catch (error) {
       next(error);
