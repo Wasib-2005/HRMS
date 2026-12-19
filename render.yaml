@@ -29,7 +29,7 @@ services:
       - key: BETTER_AUTH_SECRET
         generateValue: true
       - key: BETTER_AUTH_URL
-        value: https://hrms-api.onrender.com
+        value: https://hrms-api-mzhq.onrender.com
       - key: BOOTSTRAP_TOKEN
         generateValue: true
 
@@ -47,4 +47,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: NEXT_PUBLIC_API_URL
-        value: https://hrms-api.onrender.com
+        value: https://hrms-api-mzhq.onrender.com

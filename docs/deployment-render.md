@@ -28,7 +28,7 @@ Public sign-up is disabled. After the API is healthy, use the generated
 one-time first administrator:
 
 ```sh
-curl --fail-with-body -X POST "https://hrms-api.onrender.com/api/setup-admin" \
+curl --fail-with-body -X POST "https://hrms-api-mzhq.onrender.com/api/setup-admin" \
   -H "Content-Type: application/json" \
   -H "X-Bootstrap-Token: <BOOTSTRAP_TOKEN>" \
   -d '{"email":"you@example.com","password":"<strong-password>"}'
@@ -37,7 +37,7 @@ curl --fail-with-body -X POST "https://hrms-api.onrender.com/api/setup-admin" \
 Replace the placeholders locally and use a password that meets the API's
 password policy. The endpoint can only be used once.
 
-The Blueprint expects the public URLs `https://hrms-api.onrender.com` and
+The Blueprint expects the public URLs `https://hrms-api-mzhq.onrender.com` and
 `https://hrms-ui-n9bk.onrender.com`. If Render assigns different URLs, update:
 
 - On `hrms-api`, set `BETTER_AUTH_URL` to the API's HTTPS origin and
@@ -47,7 +47,7 @@ The Blueprint expects the public URLs `https://hrms-api.onrender.com` and
   browser bundle at build time.
 
 After changing `ALLOW_ORIGIN`, redeploy the API. Verify
-`https://hrms-api.onrender.com/api/health` returns the HRMS JSON health response
+`https://hrms-api-mzhq.onrender.com/api/health` returns the HRMS JSON health response
 before testing sign-in. A `404 Cannot GET /api/health` response means the API
 service is not running this repository's API build; check that it is linked to
 the correct repository and branch and uses the `render.yaml` build/start
