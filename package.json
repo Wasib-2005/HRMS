@@ -2,6 +2,7 @@
   "name": "hrms",
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.23.0",
   "description": "",
   "scripts": {
     "server": "npm run dev -w HRMS-Server",
