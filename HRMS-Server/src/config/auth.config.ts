@@ -75,7 +75,15 @@ export const auth = betterAuth({
     }
   },
   advanced: {
-    useSecureCookies: envConfig.isProduction
+    useSecureCookies: envConfig.isProduction,
+    ...(envConfig.isProduction
+      ? {
+          defaultCookieAttributes: {
+            sameSite: 'none' as const,
+            secure: true
+          }
+        }
+      : {})
   },
   databaseHooks: {
     user: {

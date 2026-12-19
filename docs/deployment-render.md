@@ -54,6 +54,12 @@ the correct repository and branch and uses the `render.yaml` build/start
 commands. The HRMS API responds to allowed browser origins with that exact
 origin and `Access-Control-Allow-Credentials: true`, not `*`.
 
+The UI and API use different `onrender.com` subdomains, which browsers treat as
+cross-site. Production auth cookies therefore use `SameSite=None; Secure`.
+Some browsers block cross-site cookies regardless; for the most reliable
+session behavior, use UI and API custom domains under the same registrable
+domain (for example, `hrms.example.com` and `api.example.com`).
+
 ## MongoDB network access
 
 Allow the API service's Render outbound IP addresses in your MongoDB provider's
