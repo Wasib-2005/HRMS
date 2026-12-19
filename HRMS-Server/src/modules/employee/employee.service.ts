@@ -1,4 +1,4 @@
-﻿import mongoose from 'mongoose'
+import mongoose from 'mongoose'
 import type { Document } from 'mongodb'
 import { randomUUID } from 'node:crypto'
 import User from '../auth/user.model.js'
@@ -14,7 +14,7 @@ import {
   assignDepartmentService,
   transferDepartmentService
 } from '../departmentAssign/departmentAssign.service.js'
-import Shift from '../shiftHoliday/shift/shift.model.js'
+import Shift from '../shift/shift.model.js'
 import auditLogService from '../auditLog/auditLog.service.js'
 import type {
   CreateEmployeeDTO,

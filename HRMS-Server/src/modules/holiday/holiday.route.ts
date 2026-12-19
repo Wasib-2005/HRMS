@@ -1,7 +1,7 @@
 // --- Corrected Router Code ---
 import { Router } from 'express'
-import verifyUserMiddleware from '../../../middlewares/verifyUser.middleware.js'
-import { verifyPermissions } from '../../../middlewares/index.js'
+import verifyUserMiddleware from '../../middlewares/verifyUser.middleware.js'
+import { verifyPermissions } from '../../middlewares/index.js'
 import {
   createHolidayController,
   createHolidaysController,

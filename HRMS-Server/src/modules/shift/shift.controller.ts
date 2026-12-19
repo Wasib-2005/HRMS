@@ -1,8 +1,8 @@
-﻿import type { NextFunction, Request, Response } from 'express'
+import type { NextFunction, Request, Response } from 'express'
 import mongoose from 'mongoose'
 import Shift from './shift.model.js'
-import { logger } from '../../../config/index.js'
-import { asString, escapeRegex, parsePagination } from '../../../utils/query.util.js'
+import { logger } from '../../config/index.js'
+import { asString, escapeRegex, parsePagination } from '../../utils/query.util.js'
 
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 const STATUSES = ['active', 'inactive']

@@ -1,7 +1,7 @@
-﻿import type { NextFunction, Request, Response } from 'express'
+import type { NextFunction, Request, Response } from 'express'
 import Holiday from './holiday.model.js'
-import { logger } from '../../../config/index.js'
-import { asString, parsePagination } from '../../../utils/query.util.js'
+import { logger } from '../../config/index.js'
+import { asString, parsePagination } from '../../utils/query.util.js'
 
 export const getAllHolidaysController = async (
   req: Request,
