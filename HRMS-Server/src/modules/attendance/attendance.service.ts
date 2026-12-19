@@ -1,11 +1,11 @@
-﻿import mongoose from 'mongoose'
+import mongoose from 'mongoose'
 import { Attendance } from './attendance.model.js'
 import { AttendanceCorrection, type IAttendanceCorrection } from './attendanceCorrection.model.js'
-import { AttendanceDevice } from './device.model.js'
+import { AttendanceDevice } from './device/device.model.js'
 import {
   hashAttendanceDeviceApiKey,
   verifyAttendanceDeviceApiKey
-} from './device-key.util.js'
+} from './device/device-key.util.js'
 import { User } from '../auth/user.model.js'
 import {
   ATTENDANCE_LATE_GRACE_MINUTES,

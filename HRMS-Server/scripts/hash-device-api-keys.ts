@@ -1,11 +1,11 @@
 import '../src/config/loadEnv.js'
 import mongoose from 'mongoose'
 import { connectMongoDB } from '../src/config/database.config.js'
-import { AttendanceDevice } from '../src/modules/attendance/device.model.js'
+import { AttendanceDevice } from '../src/modules/attendance/device/device.model.js'
 import {
   hashAttendanceDeviceApiKey,
   isHashedAttendanceDeviceApiKey
-} from '../src/modules/attendance/device-key.util.js'
+} from '../src/modules/attendance/device/device-key.util.js'
 
 const main = async (): Promise<void> => {
   try {
