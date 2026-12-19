@@ -15,32 +15,20 @@ import {
 import { DepartmentInterface } from "@/types/department.types";
 import { ShiftInterface } from "@/types/shift.types";
 import { RoleInterface } from "@/types/role.types";
-import DataTable, { Column } from "@/components/ui/DataTable";
-import Badge from "@/components/ui/Badge";
+import DataTable from "@/components/ui/DataTable";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Can from "@/components/guards/Can";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
   LuUserPlus,
-  LuSearch,
-  LuFilter,
-  LuBuilding2,
-  LuClock,
-  LuShieldCheck,
-  LuPenLine,
-  LuTrash2,
-  LuUser,
   LuCheck,
   LuRefreshCw,
-  LuEye,
-  LuEyeOff,
   LuCopy,
-  LuSparkles,
 } from "react-icons/lu";
 import { useLanguage } from "@/context/LanguageContext";
 import { useInfiniteData } from "@/hooks/useInfiniteData";
-import { PASSWORD_PATTERN, passwordMeetsPolicy } from "@/lib/passwordPolicy";
+import { passwordMeetsPolicy } from "@/lib/passwordPolicy";
 
 import { getEmployeeColumns } from "./EmployeeRow";
 import EmployeeFilters from "./EmployeeFilters";
