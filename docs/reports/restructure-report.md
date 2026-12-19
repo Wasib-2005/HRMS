@@ -70,3 +70,32 @@ All sub-steps committed individually with `npx tsc --noEmit -p HRMS-Server/tscon
 | `HRMS-Ui/src/components/common/*` (6 files) | `HRMS-Ui/src/components/ui/*` + `index.ts` | `e5f0154` |
 | `HRMS-Ui/src/context/LanguageContext.tsx` (dictionary) | `HRMS-Ui/src/locales/bn.ts` | `12ba587` |
 | `HRMS-Ui/src/components/modules/employees/EmployeeTable.tsx` | `HRMS-Ui/src/components/modules/employees/EmployeeTable/{index.tsx,EmployeeRow.tsx,EmployeeFilters.tsx,EmployeeForm.tsx}` | `67e7ec2` |
+
+---
+
+## Phase 5 — Final Summary & Verification
+
+### Commit History (All Phases)
+
+- **Phase 1:** `c3ac400` (`chore: remove generated output and dead/duplicate files`)
+- **Phase 2:** `2ffe30f` (`docs: consolidate documentation and add repo standards`), `5bf9555` (`docs: fix phase 2 leftovers`)
+- **Phase 3 (`pre-phase3..a478368`):** `aec0b1b` (3a), `d497d59` (3b), `137837a` (3c), `68fdd36` (3d), `c38a98e` (3e), `a478368` (mapping)
+- **Phase 4 (`pre-phase4..68c3fa6`):** `e5f0154` (4a), `12ba587` (4b), `67e7ec2` (4c), `4cc0fc9` (mapping), `f6d7884` (layout docs), `68c3fa6` (leftover unused imports)
+
+### Needs User Action
+
+1. **Reinstall hoisted workspace dependencies:** Delete `HRMS-Server/node_modules` and root `node_modules`, then run `npm install` once at the repository root.
+2. **Review uncommitted security/UX pass files:** `git status` still contains modified and untracked files from the earlier security/UX pass (`HRMS-Ui/src/...`, `docker/`, `.dockerignore`, `HRMS-Server/package.json`, `.gitignore`, etc.). Review and commit them separately when ready.
+3. **Check CI/CD or Docker paths:** Verify `docker/` Dockerfiles and Compose configs if any reference old paths (`dist/`, `HRMS-Server/doc`, etc.).
+4. **Decide on `HRMS-Server/src/index.ts`:** Kept as requested (`0` code importers; only referenced by `HRMS-Server/package.json` `"main"`).
+
+### Not Verified
+
+- No runtime build (`npm run build`, `next build`), dev server (`npm run dev`), database migration, or seeder was executed.
+- Verification was limited to `npx tsc --noEmit` (0 errors in both `HRMS-Server` and `HRMS-Ui`), `npx eslint` (`HRMS-Ui/src`: 58 pre-existing errors, 18 pre-existing warnings), and `git grep` (0 leftover hits in code and live docs).
+
+### Follow-Up
+
+- Split large UI components: `HRMS-Ui/src/components/modules/leave/EmployeeLeaveRequestView.tsx` (982 lines) and `HRMS-Ui/src/components/modules/assets/AssetTable.tsx` (598 lines).
+- Optionally lazy-load `HRMS-Ui/src/locales/bn.ts` if bundle splitting is desired later.
+- Resolve the 58 pre-existing ESLint errors (`react-hooks/set-state-in-effect` and `@typescript-eslint/no-explicit-any`) and 18 warnings across `HRMS-Ui/src/`.
