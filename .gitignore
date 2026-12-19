@@ -23,6 +23,7 @@ next-env.d.ts
 !.env.example
 !.env.*.example
 *.pem
+seed-users-credentials*
 
 # Package manager lockfiles
 package-lock.json
