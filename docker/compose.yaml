@@ -1,6 +1,8 @@
 services:
   mongo:
     image: mongo:8.0
+    profiles:
+      - local-db
     restart: unless-stopped
     volumes:
       - mongo_data:/data/db
@@ -24,10 +26,7 @@ services:
         required: true
     environment:
       PORT: "${PORT:?Set PORT in the root .env}"
-      MONGO_URI: mongodb://mongo:27017/hrms
-    depends_on:
-      mongo:
-        condition: service_healthy
+      MONGO_URI: "${MONGO_URI:?Set MONGO_URI in the root .env}"
     ports:
       - "${PORT:?Set PORT in the root .env}:${PORT:?Set PORT in the root .env}"
 

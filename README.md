@@ -133,6 +133,14 @@ npm run build
 npm run start
 ```
 
+## Run with Docker Compose
+
+Docker Compose runs the `server` and `frontend` services using the `MONGO_URI` in your root `.env` (MongoDB Atlas, a hosted MongoDB instance, or your own MongoDB). An optional bundled `mongo` service is also available via `--profile local-db`. See [the Docker guide (`docker/README.md`)](docker/README.md) for full details.
+
+```bash
+docker compose --env-file .env -f docker/compose.yaml up -d --build
+```
+
 ## API overview
 
 Custom API routes are mounted under `/api`, and Better Auth endpoints are mounted under `/api/auth`.
