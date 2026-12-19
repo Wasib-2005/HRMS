@@ -1,9 +1,12 @@
+import { useLanguage } from "@/context/LanguageContext";
+
 interface BadgeProps {
   status: 'active' | 'inactive' | 'disabled' | 'transferred' | 'returned' | string;
   className?: string;
 }
 
 export default function Badge({ status, className = "" }: BadgeProps) {
+  const { t } = useLanguage();
   const normalized = status.toLowerCase();
 
   let colorClasses = "bg-slate-100 text-slate-700 border-slate-200";
@@ -22,7 +25,7 @@ export default function Badge({ status, className = "" }: BadgeProps) {
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${colorClasses} ${className}`}
     >
-      {status}
+      {t(normalized)}
     </span>
   );
 }

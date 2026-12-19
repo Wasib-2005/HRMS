@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { employeeService } from "@/services/employee.service";
 import apiClient from "@/services/api.client";
 import reviewQueueService from "@/services/reviewQueue.service";
@@ -15,14 +15,16 @@ import {
 import { DepartmentInterface } from "@/types/department.types";
 import { ShiftInterface } from "@/types/shift.types";
 import { RoleInterface } from "@/types/role.types";
-import DataTable, { Column } from "@/components/common/DataTable";
-import Badge from "@/components/common/Badge";
-import Modal from "@/components/common/Modal";
-import ConfirmDialog from "@/components/common/ConfirmDialog";
+import DataTable, { Column } from "@/components/ui/DataTable";
+import Badge from "@/components/ui/Badge";
+import Modal from "@/components/ui/Modal";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Can from "@/components/guards/Can";
+import { usePermissions } from "@/hooks/usePermissions";
 import {
   LuUserPlus,
   LuSearch,
+  LuFilter,
   LuBuilding2,
   LuClock,
   LuShieldCheck,
@@ -36,22 +38,54 @@ import {
   LuCopy,
   LuSparkles,
 } from "react-icons/lu";
+import { useLanguage } from "@/context/LanguageContext";
+import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { PASSWORD_PATTERN, passwordMeetsPolicy } from "@/lib/passwordPolicy";
 
 export default function EmployeeTable() {
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const { t, language } = useLanguage();
+  const { hasPermission } = usePermissions();
+  const canEditEmployee = hasPermission("updateEmployee");
+  const locale = language === "bn" ? "bn-BD" : undefined;
   const [departments, setDepartments] = useState<DepartmentInterface[]>([]);
   const [shifts, setShifts] = useState<ShiftInterface[]>([]);
   const [roles, setRoles] = useState<RoleInterface[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRole, setSelectedRole] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [selectedDept, setSelectedDept] = useState("all");
+  const [selectedShift, setSelectedShift] = useState("all");
+  const [appliedSearchQuery, setAppliedSearchQuery] = useState("");
+  const [draftRole, setDraftRole] = useState("all");
+  const [draftStatus, setDraftStatus] = useState("all");
+  const [draftDept, setDraftDept] = useState("all");
+  const [draftShift, setDraftShift] = useState("all");
+  const fetchEmployeePage = useCallback(async (page: number, limit: number) => {
+    const response = await employeeService.getAll({
+      page,
+      limit,
+      search: appliedSearchQuery || undefined,
+      role: selectedRole !== "all" ? selectedRole : undefined,
+      status: selectedStatus !== "all" ? selectedStatus : undefined,
+      dept_id: selectedDept !== "all" ? selectedDept : undefined,
+      shiftId: selectedShift !== "all" ? selectedShift : undefined,
+    });
+    return response.data || [];
+  }, [appliedSearchQuery, selectedDept, selectedRole, selectedShift, selectedStatus]);
+  const {
+    data: employees,
+    loading,
+    loadingMore,
+    hasMore,
+    error: loadError,
+    reload: loadEmployees,
+    loadMore,
+  } = useInfiniteData(fetchEmployeePage);
 
   // Modals
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -107,7 +141,7 @@ export default function EmployeeTable() {
       })
       .catch((error: unknown) => {
         if (active) {
-          setLoadError(error instanceof Error ? error.message : "Unable to load employee profile.");
+          setActivityError(error instanceof Error ? error.message : "Unable to load employee profile.");
         }
       });
 
@@ -201,39 +235,16 @@ export default function EmployeeTable() {
     }
   };
 
-  const loadEmployees = async (searchOverride = searchQuery) => {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const res = await employeeService.getAll({
-        search: searchOverride || undefined,
-        role: selectedRole !== "all" ? selectedRole : undefined,
-        status: selectedStatus !== "all" ? selectedStatus : undefined,
-        dept_id: selectedDept !== "all" ? selectedDept : undefined,
-      });
-      setEmployees(res?.data || []);
-    } catch (error) {
-      setEmployees([]);
-      setLoadError(error instanceof Error ? error.message : "Unable to load employees.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     loadDependencies();
   }, []);
-
-  useEffect(() => {
-    const urlSearch = new URLSearchParams(window.location.search).get("search");
-    void loadEmployees(searchQuery || urlSearch || "");
-  }, [selectedRole, selectedStatus, selectedDept]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlSearch = params.get("search");
     if (!urlSearch) return;
     setSearchQuery(urlSearch);
+    setAppliedSearchQuery(urlSearch);
     params.delete("search");
     const remaining = params.toString();
     window.history.replaceState(
@@ -245,7 +256,38 @@ export default function EmployeeTable() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadEmployees();
+    setAppliedSearchQuery(searchQuery);
+  };
+
+  const activeFilterCount = [
+    selectedRole,
+    selectedStatus,
+    selectedDept,
+    selectedShift,
+  ].filter((value) => value !== "all").length;
+
+  const openFilterModal = () => {
+    setDraftRole(selectedRole);
+    setDraftStatus(selectedStatus);
+    setDraftDept(selectedDept);
+    setDraftShift(selectedShift);
+    setIsFilterModalOpen(true);
+  };
+
+  const handleApplyFilters = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSelectedRole(draftRole);
+    setSelectedStatus(draftStatus);
+    setSelectedDept(draftDept);
+    setSelectedShift(draftShift);
+    setIsFilterModalOpen(false);
+  };
+
+  const clearFilterDraft = () => {
+    setDraftRole("all");
+    setDraftStatus("all");
+    setDraftDept("all");
+    setDraftShift("all");
   };
 
   const generateRandomPassword = () => {
@@ -253,26 +295,35 @@ export default function EmployeeTable() {
     const lower = "abcdefghjkmnpqrstuvwxyz";
     const numbers = "23456789";
     const symbols = "!@#$%&*";
+    const randomIndex = (length: number) => {
+      const value = new Uint32Array(1);
+      crypto.getRandomValues(value);
+      return value[0] % length;
+    };
     let pass = "";
-    pass += upper[Math.floor(Math.random() * upper.length)];
-    pass += lower[Math.floor(Math.random() * lower.length)];
-    pass += numbers[Math.floor(Math.random() * numbers.length)];
-    pass += symbols[Math.floor(Math.random() * symbols.length)];
+    pass += upper[randomIndex(upper.length)];
+    pass += lower[randomIndex(lower.length)];
+    pass += numbers[randomIndex(numbers.length)];
+    pass += symbols[randomIndex(symbols.length)];
     const allChars = upper + lower + numbers + symbols;
-    for (let i = 0; i < 6; i++) {
-      pass += allChars[Math.floor(Math.random() * allChars.length)];
+    for (let i = 0; i < 12; i++) {
+      pass += allChars[randomIndex(allChars.length)];
     }
-    pass = pass.split("").sort(() => 0.5 - Math.random()).join("");
+    const characters = pass.split("");
+    for (let index = characters.length - 1; index > 0; index--) {
+      const swapIndex = randomIndex(index + 1);
+      [characters[index], characters[swapIndex]] = [characters[swapIndex], characters[index]];
+    }
+    pass = characters.join("");
     setFormData((prev) => ({ ...prev, password: pass }));
     setShowPassword(true);
   };
 
   const openAddModal = () => {
-    const defaultPassword = "Password123!";
     setFormData({
       name: "",
       email: "",
-      password: defaultPassword,
+      password: "",
       role: "Employee",
       dept_id: departments[0]?.dept_id || "",
       shiftId: shifts[0]?._id || "",
@@ -290,8 +341,8 @@ export default function EmployeeTable() {
       setFormError("Name, email, and password are required.");
       return;
     }
-    if (formData.password.length < 8) {
-      setFormError("Password must be at least 8 characters long.");
+    if (!passwordMeetsPolicy(formData.password)) {
+      setFormError("Password must be 12-128 characters and include uppercase, lowercase, number, and symbol characters.");
       return;
     }
 
@@ -338,7 +389,7 @@ export default function EmployeeTable() {
 
   const handleUpdateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEmployee) return;
+    if (!selectedEmployee || !canEditEmployee) return;
 
     setFormSubmitting(true);
     try {
@@ -378,7 +429,7 @@ export default function EmployeeTable() {
 
   const columns: Column<EmployeeRecord>[] = [
     {
-      header: "Employee",
+      header: t("Employee"),
       cell: (row) => (
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-slate-100 text-[#0084f4] flex items-center justify-center font-bold text-sm border border-slate-200">
@@ -394,7 +445,7 @@ export default function EmployeeTable() {
       ),
     },
     {
-      header: "Role",
+      header: t("Role"),
       accessorKey: "role",
       cell: (row) => {
         const role = row.role || "Employee";
@@ -412,11 +463,11 @@ export default function EmployeeTable() {
       },
     },
     {
-      header: "Department",
+      header: t("Department"),
       cell: (row) => {
         const dept = row.department;
         if (!dept) {
-          return <span className="text-xs text-slate-400 italic">Unassigned</span>;
+          return <span className="text-xs text-slate-400 italic">{t("Unassigned")}</span>;
         }
         return (
           <div className="flex items-center gap-1.5 text-xs text-slate-700">
@@ -432,16 +483,16 @@ export default function EmployeeTable() {
       },
     },
     {
-      header: "Shift Schedule",
+      header: t("Shift Schedule"),
       cell: (row) => {
         const shift = row.shift;
         if (!shift) {
-          return <span className="text-xs text-slate-400 italic">Default</span>;
+          return <span className="text-xs text-slate-400 italic">{t("Default")}</span>;
         }
         return (
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
             <LuClock className="text-slate-400 text-xs" />
-            <span>{shift.shiftTitle || "Standard"}</span>
+            <span>{shift.shiftTitle || t("Standard")}</span>
             <span className="text-[10px] text-slate-400">
               ({shift.startAt} - {shift.endAt})
             </span>
@@ -450,42 +501,45 @@ export default function EmployeeTable() {
       },
     },
     {
-      header: "Status",
+      header: t("Status"),
       accessorKey: "status",
       cell: (row) => <Badge status={row.status || "active"} />,
     },
     {
-      header: "Joined Date",
+      header: t("Joined Date"),
       cell: (row) => (
         <span className="text-xs text-slate-500">
-          {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "-"}
+          {row.createdAt ? new Date(row.createdAt).toLocaleDateString(locale) : "-"}
         </span>
       ),
     },
     {
-      header: "Actions",
+      header: t("Actions"),
       cell: (row) => (
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => openActivityModal(row)}
             className="px-2 py-1 text-xs font-medium rounded-lg border border-sky-200 text-sky-600 hover:bg-sky-50 transition"
-            title="View employee profile and complete activity statistics"
+            title={t("View employee profile and complete activity statistics")}
           >
-            Activity
+            {t("Activity")}
           </button>
-          <button
-            onClick={() => openEditModal(row)}
-            className="p-1.5 text-slate-500 hover:text-[#0084f4] hover:bg-sky-50 rounded-lg transition"
-            title="Edit Employee"
-          >
-            <LuPenLine className="text-sm" />
-          </button>
+          {canEditEmployee && (
+            <button
+              type="button"
+              onClick={() => openEditModal(row)}
+              className="p-1.5 text-slate-500 hover:text-[#0084f4] hover:bg-sky-50 rounded-lg transition"
+              title={t("Edit Employee")}
+            >
+              <LuPenLine className="text-sm" />
+            </button>
+          )}
           <Can permission="deleteEmployee">
             <button
               onClick={() => openDeleteDialog(row)}
               className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-              title="Deactivate Account"
+              title={t("Deactivate Account")}
             >
               <LuTrash2 className="text-sm" />
             </button>
@@ -501,7 +555,7 @@ export default function EmployeeTable() {
       {toastMessage && (
         <div className="fixed top-6 right-6 z-50 flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold animate-fade-in border border-slate-700">
           <LuCheck className="text-emerald-400 text-base" />
-          <span>{toastMessage}</span>
+          <span>{t(toastMessage)}</span>
         </div>
       )}
 
@@ -509,10 +563,10 @@ export default function EmployeeTable() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Employee Directory
+            {t("Employee Directory")}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage company users, system roles, department transfers, and work schedules.
+            {t("Manage company users, system roles, department transfers, and work schedules.")}
           </p>
         </div>
 
@@ -520,7 +574,7 @@ export default function EmployeeTable() {
           <button
             onClick={() => void loadEmployees()}
             className="p-2.5 text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition shadow-2xs"
-            title="Refresh Table"
+            title={t("Refresh Table")}
           >
             <LuRefreshCw className={`text-sm ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -531,120 +585,198 @@ export default function EmployeeTable() {
               className="flex items-center gap-2 bg-[#0084f4] hover:bg-sky-600 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition"
             >
               <LuUserPlus className="text-base" />
-              <span>Add Employee</span>
+              <span>{t("Add Employee")}</span>
             </button>
           </Can>
         </div>
       </div>
 
       {/* Filter Strip */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
         <form onSubmit={handleSearchSubmit} className="relative flex-1">
           <LuSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name or email address..."
+            aria-label={t("Search by name or email address...")}
+            placeholder={t("Search by name or email address...")}
             className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] focus:ring-1 focus:ring-[#0084f4]"
           />
         </form>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Department Filter */}
-          <select
-            value={selectedDept}
-            onChange={(e) => setSelectedDept(e.target.value)}
-            className="text-xs py-2 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-[#0084f4]"
-          >
-            <option value="all">All Departments</option>
-            {departments.map((d) => (
-              <option key={d.dept_id || d._id} value={d.dept_id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Role Filter */}
-          <select
-            value={selectedRole}
-            onChange={(e) => setSelectedRole(e.target.value)}
-            className="text-xs py-2 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-[#0084f4]"
-          >
-            <option value="all">All Roles</option>
-            <option value="Admin">Admin</option>
-            <option value="HR">HR</option>
-            <option value="Employee">Employee</option>
-            {roles
-              .filter((r) => !["Admin", "HR", "Employee"].includes(r.name))
-              .map((r) => (
-                <option key={r._id} value={r.name}>
-                  {r.name}
-                </option>
-              ))}
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            className="text-xs py-2 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-[#0084f4]"
-          >
-            <option value="all">All Status</option>
-            <option value="active">Active</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </div>
+        <button
+          type="button"
+          onClick={openFilterModal}
+          aria-label={t("Filter employees")}
+          aria-haspopup="dialog"
+          aria-expanded={isFilterModalOpen}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
+        >
+          <LuFilter aria-hidden="true" className="text-sm" />
+          <span>{t("Filters")}</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-sky-100 px-1 text-[10px] font-semibold text-sky-700">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
       </div>
 
+      <Modal
+        isOpen={isFilterModalOpen}
+        onClose={() => setIsFilterModalOpen(false)}
+        title={t("Filter employees")}
+        maxWidth="md"
+      >
+        <form onSubmit={handleApplyFilters} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="mb-1.5 block">{t("Status")}</span>
+              <select
+                value={draftStatus}
+                onChange={(e) => setDraftStatus(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
+              >
+                <option value="all">{t("All Status")}</option>
+                <option value="active">{t("Active")}</option>
+                <option value="disabled">{t("Disabled")}</option>
+              </select>
+            </label>
+
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="mb-1.5 block">{t("Department")}</span>
+              <select
+                value={draftDept}
+                onChange={(e) => setDraftDept(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
+              >
+                <option value="all">{t("All Departments")}</option>
+                {departments.map((department) => (
+                  <option
+                    key={department.dept_id || department._id}
+                    value={department.dept_id}
+                  >
+                    {department.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="mb-1.5 block">{t("Shift Schedule")}</span>
+              <select
+                value={draftShift}
+                onChange={(e) => setDraftShift(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
+              >
+                <option value="all">{t("All Shifts")}</option>
+                <option value="unassigned">{t("No Shift")}</option>
+                {shifts.map((shift) => (
+                  <option key={shift._id} value={shift._id}>
+                    {shift.shiftTitle}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="mb-1.5 block">{t("Role")}</span>
+              <select
+                value={draftRole}
+                onChange={(e) => setDraftRole(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
+              >
+                <option value="all">{t("All Roles")}</option>
+                <option value="Admin">Admin</option>
+                <option value="HR">HR</option>
+                <option value="Employee">Employee</option>
+                {roles
+                  .filter(
+                    (role) =>
+                      role.status === "active" &&
+                      !["Admin", "HR", "Employee"].includes(role.name),
+                  )
+                  .map((role) => (
+                    <option key={role._id} value={role.name}>
+                      {role.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={clearFilterDraft}
+              className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              {t("Clear filters")}
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-[#0084f4] px-4 py-2.5 text-xs font-semibold text-white hover:bg-sky-600"
+            >
+              {t("Apply filters")}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Main Table */}
-      {loadError && <p role="alert" className="text-xs text-red-700">{loadError}</p>}
+      {loadError && <p role="alert" className="text-xs text-red-700">{t(loadError)}</p>}
       <DataTable
         columns={columns}
         data={employees}
         isLoading={loading}
-        emptyMessage="No employees found matching the selected criteria."
+        emptyMessage={t("No employees found matching the selected criteria.")}
+        hasMore={hasMore}
+        isLoadingMore={loadingMore}
+        loadMoreError={loadError}
+        onLoadMore={loadMore}
+        onRetryLoadMore={loadMore}
       />
 
       {/* Quick Add Employee Modal */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Quick Onboarding: Add New Employee"
+        title={t("Quick Onboarding: Add New Employee")}
         maxWidth="lg"
       >
         <form onSubmit={handleCreateEmployee} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              {formError}
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {t(formError)}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Full Name *
+                {t("Full Name")} *
               </label>
               <input
                 type="text"
                 required
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Alex Mercer"
+                placeholder={t("e.g. Alex Mercer")}
                 className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Work Email *
+                {t("Work Email")} *
               </label>
               <input
                 type="email"
                 required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="alex.mercer@company.com"
+                placeholder={t("name@company.com")}
                 className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4]"
               />
             </div>
@@ -653,22 +785,25 @@ export default function EmployeeTable() {
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-semibold text-slate-700">
-                Temporary Password * (Min. 8 characters)
+                {t("Temporary Password")} * ({t("12-128 characters with mixed character types")})
               </label>
               <button
                 type="button"
                 onClick={generateRandomPassword}
                 className="text-[11px] font-semibold text-[#0084f4] hover:text-sky-700 flex items-center gap-1 transition"
-                title="Generate secure random password"
+                title={t("Generate secure random password")}
               >
                 <LuSparkles className="text-xs" />
-                <span>Auto-Generate</span>
+                <span>{t("Auto-Generate")}</span>
               </button>
             </div>
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
                 required
+                minLength={12}
+                maxLength={128}
+                pattern={PASSWORD_PATTERN}
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 placeholder="••••••••"
@@ -678,31 +813,35 @@ export default function EmployeeTable() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
-                title={showPassword ? "Hide password" : "Show password"}
+                title=                {showPassword ? t("Hide password") : t("Show password")}
               >
                 {showPassword ? <LuEyeOff className="text-sm" /> : <LuEye className="text-sm" />}
               </button>
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              You will be able to review and copy these credentials immediately after saving.
+              {t("You will be able to review and copy these credentials immediately after saving.")}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                System Role
+                {t("System Role")}
               </label>
               <select
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="Employee">Employee (Standard Portal)</option>
-                <option value="HR">HR (Operational Admin)</option>
-                <option value="Admin">Admin (Super Admin)</option>
+                <option value="Employee">{t("Employee")} ({t("Standard Portal")})</option>
+                <option value="HR">HR ({t("Operational Admin")})</option>
+                <option value="Admin">Admin ({t("Super Admin")})</option>
                 {roles
-                  .filter((r) => !["Admin", "HR", "Employee"].includes(r.name))
+                  .filter(
+                    (r) =>
+                      (r.status === "active" || r.name === formData.role) &&
+                      !["Admin", "HR", "Employee"].includes(r.name),
+                  )
                   .map((r) => (
                     <option key={r._id} value={r.name}>
                       {r.name}
@@ -713,14 +852,14 @@ export default function EmployeeTable() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Initial Department
+                {t("Initial Department")}
               </label>
               <select
                 value={formData.dept_id}
                 onChange={(e) => setFormData({ ...formData, dept_id: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="">Select Department...</option>
+                <option value="">{t("Select Department...")}</option>
                 {departments.map((d) => (
                   <option key={d.dept_id || d._id} value={d.dept_id}>
                     {d.name} ({d.dept_id})
@@ -733,14 +872,14 @@ export default function EmployeeTable() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Assigned Shift Schedule
+                {t("Assigned Shift Schedule")}
               </label>
               <select
                 value={formData.shiftId}
                 onChange={(e) => setFormData({ ...formData, shiftId: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="">Select Shift Schedule...</option>
+                <option value="">{t("Select Shift Schedule...")}</option>
                 {shifts.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.shiftTitle} ({s.startAt} - {s.endAt})
@@ -751,7 +890,7 @@ export default function EmployeeTable() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Account Status
+                {t("Account Status")}
               </label>
               <select
                 value={formData.status}
@@ -760,8 +899,8 @@ export default function EmployeeTable() {
                 }
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="active">Active (Can log in)</option>
-                <option value="disabled">Disabled (Suspended)</option>
+                <option value="active">{t("Active")} ({t("Can log in")})</option>
+                <option value="disabled">{t("Disabled")} ({t("Suspended")})</option>
               </select>
             </div>
           </div>
@@ -772,14 +911,14 @@ export default function EmployeeTable() {
               onClick={() => setIsAddModalOpen(false)}
               className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               disabled={formSubmitting}
               className="px-5 py-2 text-xs font-semibold text-white bg-[#0084f4] hover:bg-sky-600 rounded-xl shadow-xs transition disabled:opacity-50"
             >
-              {formSubmitting ? "Creating..." : "Save Employee"}
+              {formSubmitting ? t("Creating...") : t("Save Employee")}
             </button>
           </div>
         </form>
@@ -789,7 +928,7 @@ export default function EmployeeTable() {
       <Modal
         isOpen={!!createdCredentials}
         onClose={() => setCreatedCredentials(null)}
-        title="Employee Credentials Created"
+        title={t("Employee Credentials Created")}
         maxWidth="md"
       >
         {createdCredentials && (
@@ -799,35 +938,35 @@ export default function EmployeeTable() {
                 <LuCheck />
               </div>
               <div>
-                <p className="font-bold">Account Enrolled Successfully</p>
+                <p className="font-bold">{t("Account Enrolled Successfully")}</p>
                 <p className="text-[11px] text-emerald-700 mt-0.5">
-                  Share these temporary credentials with the employee so they can log into their portal.
+                  {t("Share these temporary credentials with the employee so they can log into their portal.")}
                 </p>
               </div>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
               <div>
-                <span className="text-slate-400 font-medium">Portal URL:</span>
+                <span className="text-slate-400 font-medium">{t("Portal URL:")}</span>
                 <p className="font-mono text-slate-700 font-semibold select-all">
                   http://localhost:3000/login
                 </p>
               </div>
 
               <div>
-                <span className="text-slate-400 font-medium">Full Name:</span>
+                <span className="text-slate-400 font-medium">{t("Full Name:")}</span>
                 <p className="font-semibold text-slate-900">{createdCredentials.name}</p>
               </div>
 
               <div>
-                <span className="text-slate-400 font-medium">Login Email:</span>
+                <span className="text-slate-400 font-medium">{t("Login Email:")}</span>
                 <p className="font-mono text-slate-900 font-semibold select-all">
                   {createdCredentials.email}
                 </p>
               </div>
 
               <div>
-                <span className="text-slate-400 font-medium">Temporary Password:</span>
+                <span className="text-slate-400 font-medium">{t("Temporary Password:")}</span>
                 <div className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200 mt-0.5">
                   <span className="font-mono text-[#0084f4] font-bold tracking-wide select-all text-sm">
                     {createdCredentials.password}
@@ -839,7 +978,7 @@ export default function EmployeeTable() {
                       showToast("Password copied to clipboard!");
                     }}
                     className="p-1 text-slate-400 hover:text-slate-600 transition"
-                    title="Copy password only"
+                    aria-label={t("Copy password only")}
                   >
                     <LuCopy className="text-sm" />
                   </button>
@@ -847,8 +986,8 @@ export default function EmployeeTable() {
               </div>
 
               <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
-                <span>Role: <strong className="text-slate-700">{createdCredentials.role}</strong></span>
-                <span>Dept: <strong className="text-slate-700">{createdCredentials.departmentName}</strong></span>
+                <span>{t("Role")}: <strong className="text-slate-700">{createdCredentials.role}</strong></span>
+                <span>{t("Department")}: <strong className="text-slate-700">{createdCredentials.departmentName}</strong></span>
               </div>
             </div>
 
@@ -865,7 +1004,7 @@ export default function EmployeeTable() {
                 className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#0084f4] hover:bg-sky-600 rounded-xl shadow-xs transition"
               >
                 {copiedCredentials ? <LuCheck className="text-xs" /> : <LuCopy className="text-xs" />}
-                <span>{copiedCredentials ? "Copied All!" : "Copy All Credentials"}</span>
+                <span>{copiedCredentials ? t("Copied All!") : t("Copy All Credentials")}</span>
               </button>
 
               <button
@@ -873,7 +1012,7 @@ export default function EmployeeTable() {
                 onClick={() => setCreatedCredentials(null)}
                 className="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
               >
-                Done
+                {t("Done")}
               </button>
             </div>
           </div>
@@ -884,19 +1023,21 @@ export default function EmployeeTable() {
       <Modal
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
-        title="Edit Employee Information"
+        title={t("Edit Employee Information")}
         maxWidth="lg"
       >
+        <div className="space-y-6">
+        {canEditEmployee && (
         <form onSubmit={handleUpdateEmployee} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              {formError}
+            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {t(formError)}
             </div>
           )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Full Name
+              {t("Full Name")}
             </label>
             <input
               type="text"
@@ -910,14 +1051,14 @@ export default function EmployeeTable() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                System Role
+                {t("System Role")}
               </label>
               <select
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="Employee">Employee</option>
+                <option value="Employee">{t("Employee")}</option>
                 <option value="HR">HR</option>
                 <option value="Admin">Admin</option>
                 {roles
@@ -932,14 +1073,14 @@ export default function EmployeeTable() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Department (Transfer)
+                {t("Department (Transfer)")}
               </label>
               <select
                 value={formData.dept_id}
                 onChange={(e) => setFormData({ ...formData, dept_id: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="">No Department</option>
+                <option value="">{t("No Department")}</option>
                 {departments.map((d) => (
                   <option key={d.dept_id || d._id} value={d.dept_id}>
                     {d.name} ({d.dept_id})
@@ -952,14 +1093,14 @@ export default function EmployeeTable() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Shift Schedule
+                {t("Shift Schedule")}
               </label>
               <select
                 value={formData.shiftId}
                 onChange={(e) => setFormData({ ...formData, shiftId: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="">No Shift</option>
+                <option value="">{t("No Shift")}</option>
                 {shifts.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.shiftTitle} ({s.startAt} - {s.endAt})
@@ -970,7 +1111,7 @@ export default function EmployeeTable() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Account Status
+                {t("Account Status")}
               </label>
               <select
                 value={formData.status}
@@ -979,8 +1120,8 @@ export default function EmployeeTable() {
                 }
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="active">Active</option>
-                <option value="disabled">Disabled</option>
+                <option value="active">{t("Active")}</option>
+                <option value="disabled">{t("Disabled")}</option>
               </select>
             </div>
           </div>
@@ -991,17 +1132,20 @@ export default function EmployeeTable() {
               onClick={() => setIsEditModalOpen(false)}
               className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               disabled={formSubmitting}
               className="px-5 py-2 text-xs font-semibold text-white bg-[#0084f4] hover:bg-sky-600 rounded-xl shadow-xs transition disabled:opacity-50"
             >
-              {formSubmitting ? "Updating..." : "Update Employee"}
+              {formSubmitting ? t("Updating...") : t("Update Employee")}
             </button>
           </div>
         </form>
+        )}
+
+        </div>
       </Modal>
 
       {/* Deactivate Confirm Dialog */}
@@ -1009,9 +1153,9 @@ export default function EmployeeTable() {
         isOpen={isConfirmDeleteOpen}
         onClose={() => setIsConfirmDeleteOpen(false)}
         onConfirm={handleConfirmDelete}
-        title="Deactivate Employee Account"
-        message={`Are you sure you want to deactivate ${selectedEmployee?.name || "this employee"}? Their active sessions and department assignments will be disabled.`}
-        confirmText="Deactivate"
+        title={t("Deactivate Employee Account")}
+        message={`${t("Are you sure you want to deactivate")} ${selectedEmployee?.name || t("this employee")}? ${t("Their active sessions and department assignments will be disabled.")}`}
+        confirmText={t("Deactivate")}
         variant="danger"
       />
       {activityEmployee && (
@@ -1019,7 +1163,7 @@ export default function EmployeeTable() {
           <div className="w-full max-w-5xl rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
-                Employee Profile & Activity —{" "}
+                {t("Employee Profile & Activity")} —{" "}
                 {activityData?.employee.name || activityEmployee.name || activityEmployee.email}
               </h3>
               <button
@@ -1027,7 +1171,7 @@ export default function EmployeeTable() {
                 onClick={() => setActivityEmployee(null)}
                 className="px-3 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700"
               >
-                Close
+                {t("Close")}
               </button>
             </div>
 
@@ -1040,20 +1184,20 @@ export default function EmployeeTable() {
                     : "bg-rose-50 text-rose-700"
                 }`}
               >
-                {activityActionMessage.text}
+                {t(activityActionMessage.text)}
               </p>
             )}
 
             {activityLoading ? (
-              <p className="text-sm text-slate-500">Loading employee profile and activity...</p>
+              <p className="text-sm text-slate-500">{t("Loading employee profile and activity...")}</p>
             ) : activityError ? (
               <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
-                {activityError}
+                {t(activityError)}
               </p>
             ) : activityData ? (
               <div className="space-y-5 text-xs">
                 <section className="rounded-xl border border-slate-200 p-4">
-                  <h4 className="mb-3 font-semibold text-slate-900">Employee Profile</h4>
+                  <h4 className="mb-3 font-semibold text-slate-900">{t("Employee Profile")}</h4>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {[
                       { label: "Name", value: activityData.employee.name },
@@ -1096,7 +1240,7 @@ export default function EmployeeTable() {
                     ].map((field) => (
                       <div key={field.label} className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase text-slate-400">
-                          {field.label}
+                          {t(field.label)}
                         </p>
                         <p className="mt-1 break-words font-medium text-slate-800">
                           {field.value || "—"}
@@ -1107,7 +1251,7 @@ export default function EmployeeTable() {
                   {!!activityData.employee.departmentHistory?.length && (
                     <div className="mt-4 border-t border-slate-100 pt-3">
                       <h5 className="mb-2 text-[10px] font-semibold uppercase text-slate-400">
-                        Department History
+                        {t("Department History")}
                       </h5>
                       <div className="flex flex-wrap gap-2">
                         {activityData.employee.departmentHistory.map((assignment, index) => {
@@ -1130,7 +1274,7 @@ export default function EmployeeTable() {
                 </section>
 
                 <section>
-                  <h4 className="mb-3 font-semibold text-slate-900">All-time Statistics</h4>
+                  <h4 className="mb-3 font-semibold text-slate-900">{t("All-time Statistics")}</h4>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                     {[
                       {
@@ -1180,12 +1324,14 @@ export default function EmployeeTable() {
                       },
                       {
                         label: "Leave Balance",
-                        value: activityData.stats.leaves.balance
-                          ? `${activityData.stats.leaves.balance.casualRemaining}/${activityData.stats.leaves.balance.casualTotal} casual`
-                          : "Not set",
-                        detail: activityData.stats.leaves.balance
-                          ? `${activityData.stats.leaves.balance.medicalRemaining}/${activityData.stats.leaves.balance.medicalTotal} medical · ${activityData.stats.leaves.balance.earnedRemaining}/${activityData.stats.leaves.balance.earnedTotal} earned`
-                          : "No balance record",
+                        value: activityData.stats.leaves.balance?.entries
+                          .map((entry) =>
+                            entry.remaining === null
+                              ? `${entry.name}: unlimited`
+                              : `${entry.name}: ${entry.remaining}/${entry.total} days`,
+                          )
+                          .join(" · ") || "Not set",
+                        detail: "Current leave policy balances",
                       },
                       {
                         label: "Tasks",
@@ -1203,10 +1349,10 @@ export default function EmployeeTable() {
                         className="rounded-xl border border-slate-200 bg-slate-50 p-3"
                       >
                         <p className="text-[10px] font-semibold uppercase text-slate-500">
-                          {stat.label}
+                          {t(stat.label)}
                         </p>
                         <p className="mt-1 text-lg font-bold text-slate-900">{stat.value}</p>
-                        <p className="mt-1 text-[10px] text-slate-500">{stat.detail}</p>
+                        <p className="mt-1 text-[10px] text-slate-500">{t(stat.detail)}</p>
                       </div>
                     ))}
                   </div>
@@ -1215,7 +1361,7 @@ export default function EmployeeTable() {
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <section>
                     <h4 className="mb-2 font-semibold text-slate-900">
-                      Recent Attendance ({activityData.stats.attendance.totalDays} total)
+                      {t("Recent Attendance")} ({activityData.stats.attendance.totalDays} {t("total")})
                     </h4>
                     {activityData.attendance.length ? (
                       <div className="space-y-1">
@@ -1224,23 +1370,23 @@ export default function EmployeeTable() {
                             key={record._id}
                             className="flex justify-between gap-3 rounded-lg bg-slate-50 p-2"
                           >
-                            <span>{record.date}</span>
+                            <span>                            {new Date(`${record.date}T00:00:00`).toLocaleDateString(locale)}</span>
                             <span className="capitalize text-right">
-                              {record.status.replaceAll("_", " ")} ·{" "}
+                              {t(record.status.replaceAll("_", " "))} ·{" "}
                               {((record.effectiveWorkedMinutes || 0) / 60).toFixed(1)} hrs
                             </span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500">No attendance records.</p>
+                      <p className="text-slate-500">{t("No attendance records.")}</p>
                     )}
                   </section>
 
                   <section>
                     <h4 className="mb-2 font-semibold text-slate-900">
-                      Recent & Upcoming Leave Requests (
-                      {activityData.stats.leaves.totalRequests} total)
+                      {t("Recent & Upcoming Leave Requests")} (
+                      {activityData.stats.leaves.totalRequests} {t("total")})
                     </h4>
                     {activityData.leaves.length ? (
                       <div className="space-y-1">
@@ -1254,13 +1400,13 @@ export default function EmployeeTable() {
                             }`}
                           >
                             <span>
-                              {leave.leaveType} · {leave.startDate} – {leave.endDate}
+                              {t(leave.leaveType)} · {new Date(`${leave.startDate}T00:00:00`).toLocaleDateString(locale)} – {new Date(`${leave.endDate}T00:00:00`).toLocaleDateString(locale)}
                               <span className="block text-slate-500">{leave.reason}</span>
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="block font-semibold uppercase">{leave.status}</span>
+                              <span className="block font-semibold uppercase">{t(leave.status)}</span>
                               <span className="text-slate-500">
-                                {leave.workingDays} {leave.workingDays === 1 ? "day" : "days"}
+                                {new Intl.NumberFormat(locale).format(leave.workingDays)} {t("days")}
                               </span>
                               {leave.status === "APPROVED" &&
                                 leave.startDate > new Date().toISOString().slice(0, 10) && (
@@ -1271,8 +1417,8 @@ export default function EmployeeTable() {
                                     className="mt-1 block rounded-md border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                                   >
                                     {cancellingLeaveId === leave._id
-                                      ? "Cancelling..."
-                                      : "Cancel leave"}
+                                      ? t("Cancelling...")
+                                      : t("Cancel leave")}
                                   </button>
                                 )}
                             </span>
@@ -1280,13 +1426,13 @@ export default function EmployeeTable() {
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500">No leave requests.</p>
+                      <p className="text-slate-500">{t("No leave requests.")}</p>
                     )}
                   </section>
 
                   <section>
                     <h4 className="mb-2 font-semibold text-red-600">
-                      Recent Absences ({activityData.stats.attendance.absentDays} total)
+                      {t("Recent Absences")} ({activityData.stats.attendance.absentDays} {t("total")})
                     </h4>
                     {activityData.absences.length ? (
                       <div className="space-y-1">
@@ -1296,18 +1442,18 @@ export default function EmployeeTable() {
                             className="flex justify-between rounded-lg bg-red-500/10 p-2 text-red-600"
                           >
                             <span>{absence.date}</span>
-                            <span>Absent</span>
+                            <span>{t("Absent")}</span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500">No absences recorded.</p>
+                      <p className="text-slate-500">{t("No absences recorded.")}</p>
                     )}
                   </section>
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-slate-500">Employee activity is unavailable.</p>
+              <p className="text-sm text-slate-500">{t("Employee activity is unavailable.")}</p>
             )}
           </div>
         </div>
