@@ -42,6 +42,9 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useInfiniteData } from "@/hooks/useInfiniteData";
 import { PASSWORD_PATTERN, passwordMeetsPolicy } from "@/lib/passwordPolicy";
 
+import { getEmployeeColumns } from "./EmployeeRow";
+import EmployeeFilters from "./EmployeeFilters";
+import EmployeeForm from "./EmployeeForm";
 export default function EmployeeTable() {
   const { t, language } = useLanguage();
   const { hasPermission } = usePermissions();
@@ -427,127 +430,14 @@ export default function EmployeeTable() {
     }
   };
 
-  const columns: Column<EmployeeRecord>[] = [
-    {
-      header: t("Employee"),
-      cell: (row) => (
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-slate-100 text-[#0084f4] flex items-center justify-center font-bold text-sm border border-slate-200">
-            {row.name ? row.name.charAt(0).toUpperCase() : <LuUser />}
-          </div>
-          <div>
-            <p className="font-semibold text-slate-900 text-sm leading-tight">
-              {row.name || "Employee"}
-            </p>
-            <p className="text-xs text-slate-400 mt-0.5">{row.email}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      header: t("Role"),
-      accessorKey: "role",
-      cell: (row) => {
-        const role = row.role || "Employee";
-        let color = "bg-slate-50 text-slate-700 border-slate-200";
-        if (role === "Admin") color = "bg-purple-50 text-purple-700 border-purple-200";
-        if (role === "HR") color = "bg-indigo-50 text-indigo-700 border-indigo-200";
-        if (role === "Employee") color = "bg-sky-50 text-sky-700 border-sky-200";
-
-        return (
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${color}`}>
-            <LuShieldCheck className="text-[11px]" />
-            {role}
-          </span>
-        );
-      },
-    },
-    {
-      header: t("Department"),
-      cell: (row) => {
-        const dept = row.department;
-        if (!dept) {
-          return <span className="text-xs text-slate-400 italic">{t("Unassigned")}</span>;
-        }
-        return (
-          <div className="flex items-center gap-1.5 text-xs text-slate-700">
-            <LuBuilding2 className="text-slate-400 text-xs shrink-0" />
-            <span className="font-medium">{dept.name}</span>
-            {dept.dept_id && (
-              <span className="text-[10px] bg-slate-100 text-slate-500 px-1 rounded border border-slate-200">
-                {dept.dept_id}
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      header: t("Shift Schedule"),
-      cell: (row) => {
-        const shift = row.shift;
-        if (!shift) {
-          return <span className="text-xs text-slate-400 italic">{t("Default")}</span>;
-        }
-        return (
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <LuClock className="text-slate-400 text-xs" />
-            <span>{shift.shiftTitle || t("Standard")}</span>
-            <span className="text-[10px] text-slate-400">
-              ({shift.startAt} - {shift.endAt})
-            </span>
-          </div>
-        );
-      },
-    },
-    {
-      header: t("Status"),
-      accessorKey: "status",
-      cell: (row) => <Badge status={row.status || "active"} />,
-    },
-    {
-      header: t("Joined Date"),
-      cell: (row) => (
-        <span className="text-xs text-slate-500">
-          {row.createdAt ? new Date(row.createdAt).toLocaleDateString(locale) : "-"}
-        </span>
-      ),
-    },
-    {
-      header: t("Actions"),
-      cell: (row) => (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openActivityModal(row)}
-            className="px-2 py-1 text-xs font-medium rounded-lg border border-sky-200 text-sky-600 hover:bg-sky-50 transition"
-            title={t("View employee profile and complete activity statistics")}
-          >
-            {t("Activity")}
-          </button>
-          {canEditEmployee && (
-            <button
-              type="button"
-              onClick={() => openEditModal(row)}
-              className="p-1.5 text-slate-500 hover:text-[#0084f4] hover:bg-sky-50 rounded-lg transition"
-              title={t("Edit Employee")}
-            >
-              <LuPenLine className="text-sm" />
-            </button>
-          )}
-          <Can permission="deleteEmployee">
-            <button
-              onClick={() => openDeleteDialog(row)}
-              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-              title={t("Deactivate Account")}
-            >
-              <LuTrash2 className="text-sm" />
-            </button>
-          </Can>
-        </div>
-      ),
-    },
-  ];
+  const columns = getEmployeeColumns({
+    t,
+    locale,
+    canEditEmployee,
+    openActivityModal,
+    openEditModal,
+    openDeleteDialog,
+  });
 
   return (
     <div className="space-y-5">
@@ -591,138 +481,29 @@ export default function EmployeeTable() {
         </div>
       </div>
 
-      {/* Filter Strip */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1">
-          <LuSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={t("Search by name or email address...")}
-            placeholder={t("Search by name or email address...")}
-            className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] focus:ring-1 focus:ring-[#0084f4]"
-          />
-        </form>
-
-        <button
-          type="button"
-          onClick={openFilterModal}
-          aria-label={t("Filter employees")}
-          aria-haspopup="dialog"
-          aria-expanded={isFilterModalOpen}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-sky-300 hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-500"
-        >
-          <LuFilter aria-hidden="true" className="text-sm" />
-          <span>{t("Filters")}</span>
-          {activeFilterCount > 0 && (
-            <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-sky-100 px-1 text-[10px] font-semibold text-sky-700">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      <Modal
-        isOpen={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
-        title={t("Filter employees")}
-        maxWidth="md"
-      >
-        <form onSubmit={handleApplyFilters} className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="block text-xs font-medium text-slate-700">
-              <span className="mb-1.5 block">{t("Status")}</span>
-              <select
-                value={draftStatus}
-                onChange={(e) => setDraftStatus(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="all">{t("All Status")}</option>
-                <option value="active">{t("Active")}</option>
-                <option value="disabled">{t("Disabled")}</option>
-              </select>
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              <span className="mb-1.5 block">{t("Department")}</span>
-              <select
-                value={draftDept}
-                onChange={(e) => setDraftDept(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="all">{t("All Departments")}</option>
-                {departments.map((department) => (
-                  <option
-                    key={department.dept_id || department._id}
-                    value={department.dept_id}
-                  >
-                    {department.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              <span className="mb-1.5 block">{t("Shift Schedule")}</span>
-              <select
-                value={draftShift}
-                onChange={(e) => setDraftShift(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="all">{t("All Shifts")}</option>
-                <option value="unassigned">{t("No Shift")}</option>
-                {shifts.map((shift) => (
-                  <option key={shift._id} value={shift._id}>
-                    {shift.shiftTitle}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block text-xs font-medium text-slate-700">
-              <span className="mb-1.5 block">{t("Role")}</span>
-              <select
-                value={draftRole}
-                onChange={(e) => setDraftRole(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="all">{t("All Roles")}</option>
-                <option value="Admin">Admin</option>
-                <option value="HR">HR</option>
-                <option value="Employee">Employee</option>
-                {roles
-                  .filter(
-                    (role) =>
-                      role.status === "active" &&
-                      !["Admin", "HR", "Employee"].includes(role.name),
-                  )
-                  .map((role) => (
-                    <option key={role._id} value={role.name}>
-                      {role.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 border-t border-slate-100 pt-4">
-            <button
-              type="button"
-              onClick={clearFilterDraft}
-              className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              {t("Clear filters")}
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-[#0084f4] px-4 py-2.5 text-xs font-semibold text-white hover:bg-sky-600"
-            >
-              {t("Apply filters")}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <EmployeeFilters
+        t={t}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        handleSearchSubmit={handleSearchSubmit}
+        openFilterModal={openFilterModal}
+        isFilterModalOpen={isFilterModalOpen}
+        setIsFilterModalOpen={setIsFilterModalOpen}
+        activeFilterCount={activeFilterCount}
+        handleApplyFilters={handleApplyFilters}
+        clearFilterDraft={clearFilterDraft}
+        draftStatus={draftStatus}
+        setDraftStatus={setDraftStatus}
+        draftDept={draftDept}
+        setDraftDept={setDraftDept}
+        draftShift={draftShift}
+        setDraftShift={setDraftShift}
+        draftRole={draftRole}
+        setDraftRole={setDraftRole}
+        departments={departments}
+        shifts={shifts}
+        roles={roles}
+      />
 
       {/* Main Table */}
       {loadError && <p role="alert" className="text-xs text-red-700">{t(loadError)}</p>}
@@ -738,191 +519,26 @@ export default function EmployeeTable() {
         onRetryLoadMore={loadMore}
       />
 
-      {/* Quick Add Employee Modal */}
-      <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title={t("Quick Onboarding: Add New Employee")}
-        maxWidth="lg"
-      >
-        <form onSubmit={handleCreateEmployee} className="space-y-4">
-          {formError && (
-            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              {t(formError)}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Full Name")} *
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder={t("e.g. Alex Mercer")}
-                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Work Email")} *
-              </label>
-              <input
-                type="email"
-                required
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder={t("name@company.com")}
-                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-700">
-                {t("Temporary Password")} * ({t("12-128 characters with mixed character types")})
-              </label>
-              <button
-                type="button"
-                onClick={generateRandomPassword}
-                className="text-[11px] font-semibold text-[#0084f4] hover:text-sky-700 flex items-center gap-1 transition"
-                title={t("Generate secure random password")}
-              >
-                <LuSparkles className="text-xs" />
-                <span>{t("Auto-Generate")}</span>
-              </button>
-            </div>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={12}
-                maxLength={128}
-                pattern={PASSWORD_PATTERN}
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                placeholder="••••••••"
-                className="w-full text-xs pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
-                title=                {showPassword ? t("Hide password") : t("Show password")}
-              >
-                {showPassword ? <LuEyeOff className="text-sm" /> : <LuEye className="text-sm" />}
-              </button>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              {t("You will be able to review and copy these credentials immediately after saving.")}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("System Role")}
-              </label>
-              <select
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="Employee">{t("Employee")} ({t("Standard Portal")})</option>
-                <option value="HR">HR ({t("Operational Admin")})</option>
-                <option value="Admin">Admin ({t("Super Admin")})</option>
-                {roles
-                  .filter(
-                    (r) =>
-                      (r.status === "active" || r.name === formData.role) &&
-                      !["Admin", "HR", "Employee"].includes(r.name),
-                  )
-                  .map((r) => (
-                    <option key={r._id} value={r.name}>
-                      {r.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Initial Department")}
-              </label>
-              <select
-                value={formData.dept_id}
-                onChange={(e) => setFormData({ ...formData, dept_id: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="">{t("Select Department...")}</option>
-                {departments.map((d) => (
-                  <option key={d.dept_id || d._id} value={d.dept_id}>
-                    {d.name} ({d.dept_id})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Assigned Shift Schedule")}
-              </label>
-              <select
-                value={formData.shiftId}
-                onChange={(e) => setFormData({ ...formData, shiftId: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="">{t("Select Shift Schedule...")}</option>
-                {shifts.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.shiftTitle} ({s.startAt} - {s.endAt})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Account Status")}
-              </label>
-              <select
-                value={formData.status}
-                onChange={(e) =>
-                  setFormData({ ...formData, status: e.target.value as any })
-                }
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="active">{t("Active")} ({t("Can log in")})</option>
-                <option value="disabled">{t("Disabled")} ({t("Suspended")})</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
-            >
-              {t("Cancel")}
-            </button>
-            <button
-              type="submit"
-              disabled={formSubmitting}
-              className="px-5 py-2 text-xs font-semibold text-white bg-[#0084f4] hover:bg-sky-600 rounded-xl shadow-xs transition disabled:opacity-50"
-            >
-              {formSubmitting ? t("Creating...") : t("Save Employee")}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <EmployeeForm
+        t={t}
+        isAddModalOpen={isAddModalOpen}
+        setIsAddModalOpen={setIsAddModalOpen}
+        isEditModalOpen={isEditModalOpen}
+        setIsEditModalOpen={setIsEditModalOpen}
+        canEditEmployee={canEditEmployee}
+        handleCreateEmployee={handleCreateEmployee}
+        handleUpdateEmployee={handleUpdateEmployee}
+        formError={formError}
+        formSubmitting={formSubmitting}
+        formData={formData}
+        setFormData={setFormData}
+        showPassword={showPassword}
+        setShowPassword={setShowPassword}
+        generateRandomPassword={generateRandomPassword}
+        roles={roles}
+        departments={departments}
+        shifts={shifts}
+      />
 
       {/* Credentials Created Card Modal */}
       <Modal
@@ -1019,134 +635,6 @@ export default function EmployeeTable() {
         )}
       </Modal>
 
-      {/* Edit Employee Modal */}
-      <Modal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        title={t("Edit Employee Information")}
-        maxWidth="lg"
-      >
-        <div className="space-y-6">
-        {canEditEmployee && (
-        <form onSubmit={handleUpdateEmployee} className="space-y-4">
-          {formError && (
-            <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              {t(formError)}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {t("Full Name")}
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("System Role")}
-              </label>
-              <select
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="Employee">{t("Employee")}</option>
-                <option value="HR">HR</option>
-                <option value="Admin">Admin</option>
-                {roles
-                  .filter((r) => !["Admin", "HR", "Employee"].includes(r.name))
-                  .map((r) => (
-                    <option key={r._id} value={r.name}>
-                      {r.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Department (Transfer)")}
-              </label>
-              <select
-                value={formData.dept_id}
-                onChange={(e) => setFormData({ ...formData, dept_id: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="">{t("No Department")}</option>
-                {departments.map((d) => (
-                  <option key={d.dept_id || d._id} value={d.dept_id}>
-                    {d.name} ({d.dept_id})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Shift Schedule")}
-              </label>
-              <select
-                value={formData.shiftId}
-                onChange={(e) => setFormData({ ...formData, shiftId: e.target.value })}
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="">{t("No Shift")}</option>
-                {shifts.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.shiftTitle} ({s.startAt} - {s.endAt})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t("Account Status")}
-              </label>
-              <select
-                value={formData.status}
-                onChange={(e) =>
-                  setFormData({ ...formData, status: e.target.value as any })
-                }
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
-              >
-                <option value="active">{t("Active")}</option>
-                <option value="disabled">{t("Disabled")}</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsEditModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
-            >
-              {t("Cancel")}
-            </button>
-            <button
-              type="submit"
-              disabled={formSubmitting}
-              className="px-5 py-2 text-xs font-semibold text-white bg-[#0084f4] hover:bg-sky-600 rounded-xl shadow-xs transition disabled:opacity-50"
-            >
-              {formSubmitting ? t("Updating...") : t("Update Employee")}
-            </button>
-          </div>
-        </form>
-        )}
-
-        </div>
-      </Modal>
 
       {/* Deactivate Confirm Dialog */}
       <ConfirmDialog
