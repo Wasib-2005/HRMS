@@ -14,6 +14,8 @@ Session-based authentication is handled by Better Auth (`POST /api/auth/sign-in/
 
 Protected routes validate the active session and account status via `verifyUser`, then enforce `requireRoles(...)` and/or `verifyPermissions([...])` on the server.
 
+Role names use lowercase values (`admin`, `hr`, `employee`). If an account is disabled/deleted or its role is missing/inactive, protected session lookup returns `403` with code `ACCOUNT_ACCESS_REVOKED`.
+
 ## Common HTTP Status Codes
 
 | Status | Meaning |
@@ -53,6 +55,7 @@ Protected routes validate the active session and account status via `verifyUser`
 | `POST` | `/api/employees` | `verifyUser`, `createEmployee` | Create an employee |
 | `PUT` | `/api/employees/me` | `verifyUser` | Update current employee profile |
 | `PUT` | `/api/employees/:id` | `verifyUser`, `updateEmployee` | Update an employee |
+| `PATCH` | `/api/employees/:id/temporary-password` | `verifyUser`, `updateEmployee` | Set a temporary password, revoke sessions, and require a password change |
 | `DELETE` | `/api/employees/:id` | `verifyUser`, `deleteEmployee` | Soft-delete an employee |
 
 ## Departments & Assignments
@@ -84,10 +87,10 @@ Protected routes validate the active session and account status via `verifyUser`
 | `GET` | `/api/roles` | `verifyUser`, `readRoleList` | List roles |
 | `GET` | `/api/roles/recycle_bin` | `verifyUser`, `readRole` | List deleted roles |
 | `GET` | `/api/roles/:id` | `verifyUser`, `readRole` | Get a role |
-| `POST` | `/api/roles` | `verifyUser`, `Admin` + `createRole` | Create a role |
-| `PUT` | `/api/roles/:id` | `verifyUser`, `Admin` + `updateRole` | Update a role |
-| `DELETE` | `/api/roles/:id` | `verifyUser`, `Admin` + `deleteRole` | Delete a role |
-| `PATCH` | `/api/roles/:id/restore` | `verifyUser`, `Admin` + `restoreRole` | Restore a role |
+| `POST` | `/api/roles` | `verifyUser`, `admin` + `createRole` | Create a role |
+| `PUT` | `/api/roles/:id` | `verifyUser`, `admin` + `updateRole` | Update a role |
+| `DELETE` | `/api/roles/:id` | `verifyUser`, `admin` + `deleteRole` | Delete a role |
+| `PATCH` | `/api/roles/:id/restore` | `verifyUser`, `admin` + `restoreRole` | Restore a role |
 
 ## Attendance, Holidays & Shifts
 
@@ -97,8 +100,8 @@ Protected routes validate the active session and account status via `verifyUser`
 | `POST` | `/api/attendance/hardware-webhook` | Device API key + rate limit | Hardware punch webhook alias |
 | `GET` | `/api/attendance/today` | `verifyUser` | Get today's attendance |
 | `GET` | `/api/attendance/history` | `verifyUser` | Get attendance history |
-| `GET` | `/api/attendance/devices` | `verifyUser`, `Admin` / `HR` | List attendance devices |
-| `GET` | `/api/attendance/roster` | `verifyUser`, `Admin` / `HR` | Get company attendance roster |
+| `GET` | `/api/attendance/devices` | `verifyUser`, `admin` / `hr` | List attendance devices |
+| `GET` | `/api/attendance/roster` | `verifyUser`, `admin` / `hr` | Get company attendance roster |
 | `POST` | `/api/attendance/live-punch` | `verifyUser` | Submit a web-portal punch (`CHECK_IN`, `CHECK_OUT`, `BREAK_START`, `BREAK_END`) |
 | `POST` | `/api/attendance/correction-request` | `verifyUser` | Submit a time correction request |
 | `GET` | `/api/holidays` | `verifyUser`, `readHolidayList` | List holidays |
@@ -126,7 +129,7 @@ Protected routes validate the active session and account status via `verifyUser`
 | `GET` | `/api/leave/my-requests` | `verifyUser` | Get current user's leave requests |
 | `GET` | `/api/leave/work-schedule` | `verifyUser` | Get current user's weekly-off schedule |
 | `POST` | `/api/leave/apply` | `verifyUser` | Submit a leave request |
-| `GET` | `/api/leave/all` | `verifyUser`, `Admin` / `HR` | List all leave requests |
+| `GET` | `/api/leave/all` | `verifyUser`, `admin` / `hr` | List all leave requests |
 | `GET` | `/api/tasks/metrics` | `verifyUser` | Get task metrics |
 | `GET` | `/api/tasks` | `verifyUser` | List tasks |
 | `POST` | `/api/tasks` | `verifyUser` | Create a task |
@@ -140,7 +143,7 @@ Protected routes validate the active session and account status via `verifyUser`
 | `GET` | `/api/payroll/my-payslips`, `/api/payslip/my-payslips` | `verifyUser` | Get current user's payslips |
 | `GET` | `/api/payroll/period/:periodKey`, `/api/payslip/period/:periodKey` | `verifyUser` | Get payslip by period key |
 | `POST` | `/api/payroll/inquiry`, `/api/payslip/inquiry` | `verifyUser` | Submit a payroll inquiry |
-| `GET` | `/api/payroll/admin/all`, `/api/payslip/admin/all` | `verifyUser`, `Admin` / `HR` | List payroll records for administrators |
+| `GET` | `/api/payroll/admin/all`, `/api/payslip/admin/all` | `verifyUser`, `admin` / `hr` | List payroll records for administrators |
 
 ## Assets
 
@@ -165,32 +168,34 @@ Protected routes validate the active session and account status via `verifyUser`
 | Method | Endpoint | Auth / Permission | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/settings/system` | `verifyUser` | Get system settings |
-| `PUT` | `/api/settings/system` | `verifyUser`, `Admin` | Update system settings |
+| `PUT` | `/api/settings/system` | `verifyUser`, `admin` | Update system settings |
 | `GET` | `/api/settings/user` | `verifyUser` | Get current user's settings |
 | `PUT` | `/api/settings/user` | `verifyUser` | Update current user's settings |
 | `POST` | `/api/resignations` | `verifyUser` | Submit a resignation |
 | `GET` | `/api/resignations/my` | `verifyUser` | Get current user's resignations |
-| `GET` | `/api/resignations` | `verifyUser`, `Admin` / `HR` | List resignations |
-| `PATCH` | `/api/resignations/:id/status` | `verifyUser`, `Admin` / `HR` | Update resignation status |
+| `GET` | `/api/resignations` | `verifyUser`, `admin` / `hr` | List resignations |
+| `PATCH` | `/api/resignations/:id/status` | `verifyUser`, `admin` / `hr` | Update resignation status |
 | `PATCH` | `/api/resignations/:id/withdraw` | `verifyUser` | Withdraw own resignation |
-| `GET` | `/api/offboarding` | `verifyUser`, `Admin` / `HR` | List offboarding records |
-| `POST` | `/api/offboarding` | `verifyUser`, `Admin` / `HR` | Create an offboarding record |
-| `PATCH` | `/api/offboarding/:id/checklist` | `verifyUser`, `Admin` / `HR` | Update offboarding checklist |
-| `GET` | `/api/review-queue` | `verifyUser`, `Admin` / `HR` | List pending review items |
-| `POST` | `/api/review-queue/:type/:id/process` | `verifyUser`, `Admin` / `HR` | Approve/reject/cancel a review item |
-| `DELETE` | `/api/review-queue/:type/:id` | `verifyUser`, `Admin` / `HR` | Delete a review item |
+| `GET` | `/api/offboarding` | `verifyUser`, `admin` / `hr` | List offboarding records |
+| `POST` | `/api/offboarding` | `verifyUser`, `admin` / `hr` | Create an offboarding record |
+| `PATCH` | `/api/offboarding/:id/checklist` | `verifyUser`, `admin` / `hr` | Update an offboarding checklist |
+| `GET` | `/api/review-queue` | `verifyUser`, `admin` / `hr` | List pending review items |
+| `POST` | `/api/review-queue/:type/:id/process` | `verifyUser`, `admin` / `hr` | Approve/reject/cancel a review item |
+| `DELETE` | `/api/review-queue/:type/:id` | `verifyUser`, `admin` / `hr` | Delete a review item |
 | `POST` | `/api/help-center/tickets` | `verifyUser` | Create a support ticket |
 | `GET` | `/api/help-center/tickets/my` | `verifyUser` | Get current user's tickets |
-| `GET` | `/api/help-center/tickets` | `verifyUser`, `Admin` / `HR` | List support tickets |
-| `PATCH` | `/api/help-center/tickets/:id/status` | `verifyUser`, `Admin` / `HR` | Update ticket status |
-| `GET` | `/api/reports/summary` | `verifyUser`, `Admin` / `HR` | Get reports summary |
+| `GET` | `/api/help-center/tickets` | `verifyUser`, `admin` / `hr` | List support tickets |
+| `PATCH` | `/api/help-center/tickets/:id/status` | `verifyUser`, `admin` / `hr` | Update ticket status |
+| `GET` | `/api/reports/summary` | `verifyUser`, `admin` / `hr` | Get reports summary |
 | `GET` | `/api/dashboard/employee-metrics` | `verifyUser` | Get employee dashboard metrics |
 | `GET` | `/api/search?q=<term>` | `verifyUser` | Global search |
 | `GET` | `/api/notifications` | `verifyUser` | List notifications |
 | `PATCH` | `/api/notifications/read` | `verifyUser` | Mark all notifications read |
 | `PATCH` | `/api/notifications/read/:notificationId` | `verifyUser` | Mark one notification read |
-| `GET` | `/api/audit-logs` | `verifyUser`, `Admin` | List audit log entries |
-| `GET` | `/api/audit-logs/:id` | `verifyUser`, `Admin` | Get an audit log entry |
-| `GET` | `/api/recycle-bin` | `verifyUser`, `Admin` | List recycle-bin items |
-| `POST` | `/api/recycle-bin/:type/:id/restore` | `verifyUser`, `Admin` | Restore a deleted item |
-| `DELETE` | `/api/recycle-bin/:type/:id` | `verifyUser`, `Admin` | Permanently delete an item |
+| `GET` | `/api/audit-logs` | `verifyUser`, `admin` | List audit log entries |
+| `GET` | `/api/audit-logs/:id` | `verifyUser`, `admin` | Get an audit log entry |
+| `GET` | `/api/recycle-bin` | `verifyUser`, `admin` | List recycle-bin items |
+| `POST` | `/api/recycle-bin/:type/:id/restore` | `verifyUser`, `admin` | Restore a deleted item |
+| `DELETE` | `/api/recycle-bin/:type/:id` | `verifyUser`, `admin` | Permanently delete an item |
+
+Supported recycle-bin types: `user`, `role`, `department`, `departmentAssign`, `shift`, `holiday`, `asset`, and `assetAssign`. The list endpoint accepts an optional `type` query parameter to filter by one type; without it, deleted records from all supported types are returned.

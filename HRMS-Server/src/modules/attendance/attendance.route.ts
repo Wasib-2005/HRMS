@@ -19,19 +19,19 @@ router.post('/hardware-webhook', devicePunchRateLimit, attendanceController.hand
 // Authenticated user endpoints (requires user session)
 router.get('/today', verifyUser, attendanceController.getTodayAttendance)
 router.get('/history', verifyUser, attendanceController.getAttendanceHistory)
-router.get('/devices', verifyUser, requireRoles('Admin', 'HR'), attendanceController.listDevices)
+router.get('/devices', verifyUser, requireRoles('admin', 'hr'), attendanceController.listDevices)
 
 // Company Attendance Roster (Admin & HR)
 router.get('/roster', verifyUser, async (req, res, next) => {
   try {
-    if (!['Admin', 'HR'].includes(req.userRole || '')) {
+    if (!['admin', 'hr'].includes(req.userRole || '')) {
       return res.status(403).json({ success: false, message: 'Forbidden' })
     }
     const now = new Date()
     const today = getDateKey(now)
     const weekday = getWeekdayNumber(now)
     const employees = await User.find({
-      role: 'Employee',
+      role: 'employee',
       status: { $ne: 'disabled' },
       isDeleted: { $ne: true }
     })

@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import apiClient from "@/services/api.client";
 import { useLanguage } from "@/context/LanguageContext";
 import { PASSWORD_PATTERN, PASSWORD_POLICY_LABEL } from "@/lib/passwordPolicy";
+import PasswordStrengthIndicator from "@/components/ui/PasswordStrengthIndicator";
 
 export default function ProfileClient() {
   const { t } = useLanguage();
@@ -177,6 +178,7 @@ function ProfileUpdateForms({
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
           />
         </div>
+        <PasswordStrengthIndicator password={newPassword} t={t} />
         <div className="flex justify-end">
           <button
             type="submit"

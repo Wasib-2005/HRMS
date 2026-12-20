@@ -17,7 +17,7 @@ export default function AttendanceOverview() {
   }
 
   // Personal punch sheet is strictly for Employee role
-  if (role === "Employee" || isEmployee) {
+  if (role === "employee" || isEmployee) {
     return <AttendanceView />;
   }
 

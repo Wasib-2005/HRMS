@@ -6,11 +6,11 @@ HRMS combines named system roles with permission flags. Authentication identifie
 
 | Role | Intended use | Typical access |
 | --- | --- | --- |
-| **Admin** | System and organization administration | Manage employees, roles, departments, shifts, assets, holidays, settings, and organization-wide review workflows, subject to the role's permissions |
-| **HR** | Human-resources operations | Employee and operational workflows, leave management, attendance, payroll, reports, and review queue |
-| **Employee** | Self-service | Own profile and work information, attendance, leave requests/history, tasks, payslips, and resignation workflows |
+| **admin** | System and organization administration | Full system access through all 43 permissions, which cannot be changed in the app |
+| **hr** | Human-resources operations | Employee and operational workflows, leave management, attendance, payroll, reports, and review queue |
+| **employee** | Self-service | Own profile and work information, attendance, leave requests/history, tasks, payslips, and resignation workflows |
 
-These are reserved system role names. Custom roles can be created for other access profiles. A user's role is assigned through employee administration or the Admin provisioning command.
+These lowercase names are reserved system roles. New role names are normalized to lowercase. Custom roles can be created for other access profiles. Existing case variants continue to resolve until the normalization migration is run. A user's role is assigned through employee administration or the admin provisioning command.
 
 ## Permission groups
 
@@ -29,15 +29,16 @@ The permission catalogue is defined by the server; clients cannot introduce arbi
 
 ## Default role behavior
 
-When system roles are initialized, Admin receives the supported permissions, HR receives the supported operational permissions except role/system-settings/recycle-bin permissions, and Employee receives a limited set of self-service read permissions. Admin's role-management permissions and `manageLeaveBalance` are required and remain enabled to reduce lockout risk.
+When system roles are initialized, `admin` receives all 43 supported permissions and those permissions are locked; `hr` receives the supported operational permissions except role/system-settings/recycle-bin permissions, and `employee` receives a limited set of self-service read permissions.
 
-The `npm run addAdmin` command creates the `Admin` role with the current permission catalogue when it does not already exist. Existing role settings are not silently overwritten. First-time role initialization may create the default HR and Employee roles when an Admin loads the role list.
+The `pnpm createAdmin` command creates the lowercase `admin` role if no active `admin` role exists. Existing role settings are not silently overwritten. First-time role initialization may create the default `hr` and `employee` roles when an administrator loads the role list. Run `pnpm normalizeRoles` after backing up an existing database; the command aborts without writing if non-deleted role names collide after lowercasing.
 
 ## Important route-level rules
 
-- Role creation, update, deletion, and restore are Admin-only and also check the corresponding role permission.
-- Leave-policy updates require `manageLeaveBalance`; the API only allows Admin or HR to retrieve organization-wide leave requests.
-- The review queue and review actions are restricted to Admin and HR.
+- Role creation, update, deletion, and restore are `admin`-only and also check the corresponding role permission.
+- Anyone with `updateEmployee` can set an employee's temporary password. This revokes all active sessions and requires a password change at next sign-in; the same permission allows resetting one's own password.
+- Leave-policy updates require `manageLeaveBalance`; the API only allows `admin` or `hr` to retrieve organization-wide leave requests.
+- The review queue and review actions are restricted to `admin` and `hr`.
 - Some self-service operations require only authentication and scope records to the current user.
 - Custom APIs are mounted under `/api`; route code and server permission middleware define the exact access rule for each operation.
 

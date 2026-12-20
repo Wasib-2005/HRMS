@@ -22,11 +22,11 @@ interface SearchActor {
 
 export const searchRecords = async (query: string, actor: SearchActor) => {
   const search = new RegExp(escapeRegex(query), 'i')
-  const isManager = ['Admin', 'HR'].includes(actor.role)
+  const isManager = ['admin', 'hr'].includes(actor.role.toLowerCase())
 
   const matchingEmployees = isManager
     ? await User.find({
-        role: { $in: ['Employee', 'HR', 'Admin'] },
+        role: { $in: ['employee', 'hr', 'admin', 'Employee', 'HR', 'Admin'] },
         status: { $ne: 'disabled' },
         isDeleted: { $ne: true },
         $or: [{ name: search }, { email: search }]

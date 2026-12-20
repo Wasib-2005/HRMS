@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function AuditLogPage() {
   return (
-    <RoleGuard allowedRoles={["Admin"]}>
+    <RoleGuard allowedRoles={["admin"]}>
       <AuditLogViewer />
     </RoleGuard>
   );

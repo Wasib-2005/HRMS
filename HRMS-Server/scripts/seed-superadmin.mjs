@@ -15,7 +15,8 @@ const adminPermissions = [
   'readAssetList', 'assignAsset', 'createAsset', 'readAsset', 'updateAsset', 'deleteAsset', 'restoreAsset',
   'readHolidayList', 'readHoliday', 'createHoliday', 'updateHoliday', 'deleteHoliday', 'restoreHoliday',
   'assignDepartment', 'transferDepartment', 'readDepartmentAssignList', 'readDepartmentAssign', 'updateDepartmentAssign', 'deleteDepartmentAssign', 'restoreDepartmentAssign',
-  'readShift', 'createShift', 'updateShift', 'deleteShift', 'restoreShift'
+  'readShift', 'createShift', 'updateShift', 'deleteShift', 'restoreShift',
+  'manageLeaveBalance'
 ];
 
 async function seed() {
@@ -40,7 +41,7 @@ async function seed() {
     throw new Error('ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_NAME must be configured.');
   }
 
-  console.log('Registering Super Admin account via Better-Auth...');
+  console.log('Registering admin account via Better-Auth...');
   let user = await db.collection('user').findOne({ email });
 
   if (!user) {
@@ -57,12 +58,12 @@ async function seed() {
     throw new Error('Failed to find user in MongoDB.');
   }
 
-  let role = await db.collection('roles').findOne({ name: 'Super Admin', isDeleted: { $ne: true } });
+  let role = await db.collection('roles').findOne({ name: /^admin$/i, isDeleted: { $ne: true } });
   if (!role) {
-    console.log('Creating Super Admin role with full permissions...');
+    console.log('Creating admin role with full permissions...');
     const now = new Date();
     const roleDoc = {
-      name: 'Super Admin',
+      name: 'admin',
       description: 'Full system access with all permissions enabled',
       status: 'active',
       permissions: Object.fromEntries(adminPermissions.map(p => [p, true])),
@@ -82,9 +83,9 @@ async function seed() {
 
   await db.collection('user').updateOne(
     { _id: user._id },
-    { $set: { role: role._id.toString() } }
+    { $set: { role: 'admin', status: 'active', isDeleted: false } }
   );
-  console.log(`Successfully assigned Super Admin role (${role._id}) to user (${user.email})!`);
+  console.log(`Successfully assigned admin role (${role._id}) to user (${user.email})!`);
 
   await client.close();
 }

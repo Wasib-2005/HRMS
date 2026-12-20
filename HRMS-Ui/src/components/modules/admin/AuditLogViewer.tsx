@@ -191,7 +191,7 @@ export default function AuditLogViewer() {
                         <div>
                           <p className="font-semibold text-slate-800">{log.actorEmail}</p>
                           <span className="text-[10px] text-slate-400 font-medium">
-                            {t("Role")}: {log.actorRole || t("Admin")}
+                            {t("Role")}: {log.actorRole?.toLowerCase() || t("admin")}
                           </span>
                         </div>
                       </div>

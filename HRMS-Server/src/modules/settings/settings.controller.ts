@@ -25,7 +25,7 @@ export const updateSystemSettingsController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can update system settings'

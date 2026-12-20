@@ -19,7 +19,7 @@ export default function ReportsPage() {
         if (res.data) setSummary(res.data);
       })
       .catch(() => {
-        setError("Failed to load reports. Admin access is required.");
+        setError("Failed to load reports. admin access is required.");
       })
       .finally(() => setLoading(false));
   }, []);

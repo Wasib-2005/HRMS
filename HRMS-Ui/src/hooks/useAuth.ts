@@ -5,21 +5,20 @@ import { getMe } from "@/lib/auth";
 import { AuthUser } from "@/types/auth.types";
 
 /**
- * Normalizes any role string to strictly one of the 3 system roles:
- * "Admin" | "HR" | "Employee"
+ * Normalizes legacy system role values while preserving lowercase role names.
  */
 export function normalizeRole(role?: string | null): string {
-  if (!role) return "Employee";
+  if (!role) return "employee";
   const clean = role.trim().toLowerCase();
-  if (clean === "admin" || clean === "super admin" || clean === "superadmin") return "Admin";
-  if (clean === "hr" || clean === "hrmanager" || clean === "hr manager") return "HR";
-  if (clean === "employee" || clean === "employe" || clean === "staff") return "Employee";
-  return role.trim();
+  if (clean === "admin" || clean === "super admin" || clean === "superadmin") return "admin";
+  if (clean === "hr" || clean === "hrmanager" || clean === "hr manager") return "hr";
+  if (clean === "employee" || clean === "employe" || clean === "staff") return "employee";
+  return clean;
 }
 
 export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [roleName, setRoleName] = useState("Employee");
+  const [roleName, setRoleName] = useState("employee");
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
@@ -27,19 +26,19 @@ export function useAuth() {
     try {
       const session = await getMe();
       if (session?.user) {
-        const rawRole = (session.user.role || "Employee").toString().trim();
+        const rawRole = (session.user.role || "employee").toString().trim();
         const resolvedRole = normalizeRole(rawRole);
         setRoleName(resolvedRole);
         setPermissions(session.user.permissions || {});
         setUser({ ...session.user, role: resolvedRole });
       } else {
         setUser(null);
-        setRoleName("Employee");
+        setRoleName("employee");
         setPermissions({});
       }
     } catch {
       setUser(null);
-      setRoleName("Employee");
+      setRoleName("employee");
       setPermissions({});
     } finally {
       setLoading(false);
@@ -50,9 +49,9 @@ export function useAuth() {
     void Promise.resolve().then(fetchUser);
   }, [fetchUser]);
 
-  const isAdmin = roleName === "Admin";
-  const isHR = roleName === "HR";
-  const isEmployee = roleName === "Employee";
+  const isAdmin = roleName === "admin";
+  const isHR = roleName === "hr";
+  const isEmployee = roleName === "employee";
 
   return {
     user,

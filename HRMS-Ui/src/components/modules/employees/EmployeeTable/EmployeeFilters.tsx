@@ -152,14 +152,14 @@ export default function EmployeeFilters({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
               >
                 <option value="all">{t("All Roles")}</option>
-                <option value="Admin">Admin</option>
-                <option value="HR">HR</option>
-                <option value="Employee">Employee</option>
+                <option value="admin">admin</option>
+                <option value="hr">hr</option>
+                <option value="employee">employee</option>
                 {roles
                   .filter(
                     (role) =>
                       role.status === "active" &&
-                      !["Admin", "HR", "Employee"].includes(role.name),
+                      !["admin", "hr", "employee"].includes(role.name.toLowerCase()),
                   )
                   .map((role) => (
                     <option key={role._id} value={role.name}>

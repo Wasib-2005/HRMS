@@ -1,5 +1,4 @@
 import mongoose, { Schema } from 'mongoose'
-import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
 
 const userSchema = new Schema(
   {
@@ -9,7 +8,8 @@ const userSchema = new Schema(
     image: { type: String },
     role: {
       type: String,
-      default: 'Employee'
+      default: 'employee',
+      lowercase: true
     },
     mustChangePassword: {
       type: Boolean,

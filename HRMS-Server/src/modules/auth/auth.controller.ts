@@ -6,6 +6,7 @@ import { auth, authMongoClient } from '../../config/auth.config.js'
 import { authService } from './auth.service.js'
 import { User } from './user.model.js'
 import { normalizeRolePermissions } from '../../constants/permissions.constant.js'
+import { normalizeSystemRoleName } from '../../constants/roles.constant.js'
 import { getRoleAuthorizationData } from '../role/role.service.js'
 import {
   isValidPassword,
@@ -38,13 +39,24 @@ export const getMeController = async (
       .select('name email role status isDeleted mustChangePassword')
       .lean<SessionUserFields>()
     if (!user || user.status !== 'active' || user.isDeleted === true) {
-      return res.status(401).json({ message: 'Unauthorized' })
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_ACCESS_REVOKED',
+        message: "You don't have permission to access this site. Contact Human Resources or an administrator."
+      })
     }
 
-    const role = user.role || 'Employee'
+    const role = normalizeSystemRoleName(user.role || 'employee')
     const roleDoc = await getRoleAuthorizationData(role)
+    if (!roleDoc || roleDoc.status !== 'active') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_ACCESS_REVOKED',
+        message: "You don't have permission to access this site. Contact Human Resources or an administrator."
+      })
+    }
     const permissions = normalizeRolePermissions(
-      roleDoc?.status === 'active' ? roleDoc.permissions : undefined,
+      roleDoc.permissions,
       role
     )
 
@@ -179,7 +191,7 @@ export const setupFirstAdminController = async (
     if (!createdUser) {
       throw new Error('Unable to retrieve the first administrator after signup.')
     }
-    createdUser.role = 'Admin'
+    createdUser.role = 'admin'
     createdUser.status = 'active'
     createdUser.mustChangePassword = true
     await createdUser.save()

@@ -7,10 +7,10 @@ export const getReportsSummaryController = async (
   next: NextFunction
 ) => {
   try {
-    if (!['Admin', 'HR'].includes(req.userRole || '')) {
+    if (!['admin', 'hr'].includes(req.userRole || '')) {
       return res.status(403).json({
         success: false,
-        message: 'Only Admin or HR can access reports'
+        message: 'Only admin or hr can access reports'
       })
     }
     const data = await getReportsSummaryService()

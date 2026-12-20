@@ -12,6 +12,10 @@ const VALID_TYPES: RecycleBinEntityType[] = [
   'department',
   'asset',
   'assetAssign',
+  'departmentAssign',
+  'holiday',
+  'role',
+  'shift',
   'user'
 ]
 
@@ -24,7 +28,7 @@ export const getRecycleBinItemsController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can access the recycle bin'
@@ -58,7 +62,7 @@ export const restoreRecycleBinItemController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can restore items'
@@ -98,7 +102,7 @@ export const permanentDeleteRecycleBinItemController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can permanently delete items'

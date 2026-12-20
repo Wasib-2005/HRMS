@@ -2,7 +2,11 @@
 import mongoose from 'mongoose'
 import { logger } from '../../utils/logger.js'
 import { roleService } from './role.service.js'
-import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
+import {
+  isAdminRoleName,
+  isSystemRoleName,
+  normalizeSystemRoleName
+} from '../../constants/roles.constant.js'
 import {
   ADMIN_ROLE_REQUIRED_PERMISSIONS,
   normalizeRolePermissions,
@@ -168,7 +172,7 @@ export const createRoleController = async (
       error.statusCode = 400
       return next(error)
     }
-    if (SYSTEM_ROLES.includes(name.trim() as (typeof SYSTEM_ROLES)[number])) {
+    if (isSystemRoleName(name.trim())) {
       const error: any = new Error('System role names are reserved.')
       error.statusCode = 400
       return next(error)
@@ -188,16 +192,17 @@ export const createRoleController = async (
     })
 
     // 2. Check if role already exists
-    const existingRole = await roleService.findRoleByName(name.trim())
+    const normalizedName = normalizeSystemRoleName(name)
+    const existingRole = await roleService.findRoleByName(normalizedName)
     if (existingRole) {
       const error: any = new Error('Role already exists.')
-      error.statusCode = 400
+      error.statusCode = 409
       return next(error)
     }
 
     // 3. Create the role in MongoDB
     const newRole = await roleService.createRole({
-      name: name.trim(),
+      name: normalizedName,
       description,
       permissions: normalizeRolePermissions(permissions),
       createdBy: userId
@@ -244,9 +249,7 @@ export const updateRoleController = async (
       error.statusCode = 404
       return next(error)
     }
-    const isSystemRole = SYSTEM_ROLES.includes(
-      existingRole.name as (typeof SYSTEM_ROLES)[number]
-    )
+    const isSystemRole = isSystemRoleName(existingRole.name)
     if (isSystemRole && name !== undefined && name !== existingRole.name) {
       const error: any = new Error('System role names cannot be changed.')
       error.statusCode = 403
@@ -257,7 +260,12 @@ export const updateRoleController = async (
       error.statusCode = 403
       return next(error)
     }
-    if (typeof name === 'string' && SYSTEM_ROLES.includes(name.trim() as (typeof SYSTEM_ROLES)[number]) && name.trim() !== existingRole.name) {
+    if (isAdminRoleName(existingRole.name) && permissions !== undefined) {
+      const error: any = new Error('The admin role permissions cannot be changed.')
+      error.statusCode = 403
+      return next(error)
+    }
+    if (typeof name === 'string' && isSystemRoleName(name.trim()) && name.trim() !== existingRole.name) {
       const error: any = new Error('System role names are reserved.')
       error.statusCode = 400
       return next(error)
@@ -278,18 +286,21 @@ export const updateRoleController = async (
       return next(error)
     }
 
-    if (name !== undefined && name.trim() !== existingRole.name) {
-      const roleWithName = await roleService.findRoleByName(name.trim())
+    const normalizedName = typeof name === 'string'
+      ? normalizeSystemRoleName(name)
+      : undefined
+    if (normalizedName !== undefined && normalizedName !== existingRole.name) {
+      const roleWithName = await roleService.findRoleByName(normalizedName)
       if (roleWithName) {
         const error: any = new Error('Role already exists.')
-        error.statusCode = 400
+        error.statusCode = 409
         return next(error)
       }
     }
 
     // 2. Build update object dynamically to support partial updates safely
     const updateData: Record<string, any> = { updatedBy: userId }
-    if (name !== undefined) updateData.name = name.trim()
+    if (normalizedName !== undefined) updateData.name = normalizedName
     if (description !== undefined) updateData.description = description
     if (status !== undefined) updateData.status = status
     if (permissions !== undefined) {
@@ -364,7 +375,7 @@ export const deleteRoleController = async (
       error.statusCode = 404
       return next(error)
     }
-    if (SYSTEM_ROLES.includes(existingRole.name as (typeof SYSTEM_ROLES)[number])) {
+    if (isSystemRoleName(existingRole.name)) {
       const error: any = new Error('System roles cannot be deleted.')
       error.statusCode = 403
       return next(error)
@@ -425,7 +436,7 @@ export const restoreRoleController = async (
       error.statusCode = 404
       return next(error)
     }
-    if (SYSTEM_ROLES.includes(existingRole.name as (typeof SYSTEM_ROLES)[number])) {
+    if (isSystemRoleName(existingRole.name)) {
       const error: any = new Error('System roles cannot be restored.')
       error.statusCode = 403
       return next(error)

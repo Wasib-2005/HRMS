@@ -16,7 +16,7 @@ const auditLogSchema = new Schema<AuditLogInterface>(
     actorRole: {
       type: String,
       required: true,
-      default: 'Admin'
+      default: 'admin'
     },
     action: {
       type: String,

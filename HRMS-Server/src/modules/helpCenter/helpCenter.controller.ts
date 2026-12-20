@@ -52,7 +52,7 @@ export const getAllTicketsController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can view all tickets'
@@ -74,7 +74,7 @@ export const updateTicketStatusController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can update ticket status'

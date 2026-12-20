@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function ShiftsPage() {
   return (
-    <RoleGuard allowedRoles={["Admin", "HR"]}>
+    <RoleGuard allowedRoles={["admin", "hr"]}>
       <ShiftTable myShiftOnly={false} />
     </RoleGuard>
   );

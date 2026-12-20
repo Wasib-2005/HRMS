@@ -51,11 +51,11 @@ export function getEmployeeColumns({
       header: t("Role"),
       accessorKey: "role",
       cell: (row) => {
-        const role = row.role || "Employee";
+        const role = row.role?.toLowerCase() || "employee";
         let color = "bg-slate-50 text-slate-700 border-slate-200";
-        if (role === "Admin") color = "bg-purple-50 text-purple-700 border-purple-200";
-        if (role === "HR") color = "bg-indigo-50 text-indigo-700 border-indigo-200";
-        if (role === "Employee") color = "bg-sky-50 text-sky-700 border-sky-200";
+        if (role === "admin") color = "bg-purple-50 text-purple-700 border-purple-200";
+        if (role === "hr") color = "bg-indigo-50 text-indigo-700 border-indigo-200";
+        if (role === "employee") color = "bg-sky-50 text-sky-700 border-sky-200";
 
         return (
           <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${color}`}>

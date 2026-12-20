@@ -25,7 +25,7 @@ export const auth = betterAuth({
       role: {
         type: 'string',
         required: false,
-        defaultValue: 'Employee',
+        defaultValue: 'employee',
         input: false
       },
       mustChangePassword: {
@@ -92,7 +92,7 @@ export const auth = betterAuth({
           const existingCount = await db.collection('user').countDocuments()
           const userData = { ...user, status: 'active', isDeleted: false }
           if (existingCount === 0) {
-            return { data: { ...userData, role: 'Admin' } }
+            return { data: { ...userData, role: 'admin' } }
           }
           return { data: userData }
         }
@@ -106,8 +106,8 @@ export const auth = betterAuth({
             .lean<{ status?: string; isDeleted?: boolean }>()
           if (user?.status === 'disabled' || user?.isDeleted === true) {
             throw APIError.from('FORBIDDEN', {
-              code: 'ACCOUNT_DISABLED',
-              message: 'This account is disabled.'
+              code: 'ACCOUNT_ACCESS_REVOKED',
+              message: "You don't have permission to access this site. Contact Human Resources or an administrator."
             })
           }
           if (user?.status === undefined) {

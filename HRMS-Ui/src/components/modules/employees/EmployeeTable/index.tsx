@@ -192,6 +192,11 @@ export default function EmployeeTable() {
     role: string;
     departmentName: string;
   } | null>(null);
+  const [resetPasswordCredentials, setResetPasswordCredentials] = useState<{
+    name: string;
+    email: string;
+    password: string;
+  } | null>(null);
   const [copiedCredentials, setCopiedCredentials] = useState(false);
 
   // Form state
@@ -199,7 +204,7 @@ export default function EmployeeTable() {
     name: "",
     email: "",
     password: "",
-    role: "Employee",
+    role: "employee",
     dept_id: "",
     shiftId: "",
     status: "active",
@@ -319,7 +324,7 @@ export default function EmployeeTable() {
       name: "",
       email: "",
       password: "",
-      role: "Employee",
+      role: "employee",
       dept_id: departments[0]?.dept_id || "",
       shiftId: shifts[0]?._id || "",
       status: "active",
@@ -354,7 +359,7 @@ export default function EmployeeTable() {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        role: formData.role || "Employee",
+        role: formData.role || "employee",
         departmentName: deptName,
       });
 
@@ -375,7 +380,7 @@ export default function EmployeeTable() {
       name: emp.name,
       email: emp.email,
       password: "",
-      role: emp.role || "Employee",
+      role: emp.role?.toLowerCase() || "employee",
       dept_id: emp.department?.dept_id || "",
       shiftId: emp.shift?._id || "",
       status: emp.status === "disabled" ? "disabled" : "active",
@@ -403,6 +408,35 @@ export default function EmployeeTable() {
     } catch (error: unknown) {
       setFormError(
         error instanceof Error ? error.message : "Failed to update employee.",
+      );
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const handleResetTemporaryPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee || !canEditEmployee) return;
+    setFormError("");
+    if (!passwordMeetsPolicy(formData.password)) {
+      setFormError("Password must be 12-128 characters and include uppercase, lowercase, number, and symbol characters.");
+      return;
+    }
+
+    setFormSubmitting(true);
+    try {
+      await employeeService.resetTemporaryPassword(selectedEmployee._id, formData.password);
+      setResetPasswordCredentials({
+        name: selectedEmployee.name,
+        email: selectedEmployee.email,
+        password: formData.password,
+      });
+      setFormData((previous) => ({ ...previous, password: "" }));
+      setShowPassword(false);
+      setIsEditModalOpen(false);
+    } catch (error: unknown) {
+      setFormError(
+        error instanceof Error ? error.message : "Failed to set temporary password.",
       );
     } finally {
       setFormSubmitting(false);
@@ -526,6 +560,7 @@ export default function EmployeeTable() {
         canEditEmployee={canEditEmployee}
         handleCreateEmployee={handleCreateEmployee}
         handleUpdateEmployee={handleUpdateEmployee}
+        handleResetTemporaryPassword={handleResetTemporaryPassword}
         formError={formError}
         formSubmitting={formSubmitting}
         formData={formData}
@@ -537,6 +572,50 @@ export default function EmployeeTable() {
         departments={departments}
         shifts={shifts}
       />
+
+      <Modal
+        isOpen={!!resetPasswordCredentials}
+        onClose={() => setResetPasswordCredentials(null)}
+        title={t("Temporary Password Set")}
+        maxWidth="md"
+      >
+        {resetPasswordCredentials && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {t("All active sessions were revoked. The employee must change this password after signing in.")}
+            </p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <p className="font-semibold text-slate-900">{resetPasswordCredentials.name}</p>
+              <p className="text-slate-500">{resetPasswordCredentials.email}</p>
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                <span className="break-all font-mono font-semibold text-sky-700">
+                  {resetPasswordCredentials.password}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(resetPasswordCredentials.password)
+                      .then(() => showToast("Temporary password copied to clipboard."))
+                      .catch(() => showToast("Unable to copy the temporary password."));
+                  }}
+                  className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {t("Copy")}
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setResetPasswordCredentials(null)}
+                className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+              >
+                {t("Done")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Credentials Created Card Modal */}
       <Modal

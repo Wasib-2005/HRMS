@@ -37,7 +37,7 @@ HRMS/
 ## Feature documentation
 
 - [Security Guide (`SECURITY.md`)](SECURITY.md) — Authentication, authorization, HTTP hardening, rate limits, secrets, and incident response.
-- [Role-Based Access Control (`RBAC.md`)](RBAC.md) — System roles (`Admin`, `HR`, `Employee`), permission groups, and route-level enforcement.
+- [Role-Based Access Control (`RBAC.md`)](RBAC.md) — System roles (`admin`, `hr`, `employee`), permission groups, and route-level enforcement.
 - [Leave Management (`LEAVE-MANAGEMENT.md`)](LEAVE-MANAGEMENT.md) — Leave policy defaults, employee request flow, balance reservation, and review queue workflow.
 
 ## Requirements
@@ -94,6 +94,14 @@ npm run client
 
 ## Create an administrator from the shell
 
+Create the lowercase system role with all 43 permissions locked:
+
+```bash
+pnpm createAdmin
+```
+
+The command reports that the role already exists if it finds `admin` or a legacy case variant; it does not overwrite an existing role. At least one active user must already exist because the role records its creator. This creates a role, not a user account.
+
 **Interactive (recommended — hides password input):**
 
 ```bash
@@ -110,9 +118,9 @@ npm run addAdmin -- --email=admin@admin.com --password="Strong-Password1!"
 
 Notes:
 - Passwords must be **12–128 characters** and include **uppercase**, **lowercase**, a **number**, and a **symbol**.
-- The script creates the user, ensures the `Admin` role exists with full permissions, assigns `role: "Admin"`, and sets `mustChangePassword: true` so the admin is prompted to update their password after first sign-in.
+- The script creates the user, ensures the `admin` role exists with full permissions, assigns the account the `admin` role, and sets `mustChangePassword: true` so the admin is prompted to update their password after first sign-in.
 - It will not overwrite an existing account with the same email.
-- To create a standard user (with an interactive prompt asking whether to grant Admin), run `npm run user`.
+- To create a standard user (with an interactive prompt asking whether to grant the `admin` role), run `npm run user`.
 
 ## Change or reset an administrator password
 
@@ -126,7 +134,17 @@ Notes:
   npm run resetAdmin -- --email=admin@admin.com --password="New-Strong-Password1!"
   ```
 
-  This updates the credential for an active `Admin` account, revokes all existing sessions for that user, and sets `mustChangePassword: true`.
+  This updates the credential for an active `admin` account, revokes all existing sessions for that user, and sets `mustChangePassword: true`.
+
+## Normalize existing role names
+
+Role names are stored and displayed in lowercase. Before deploying this version against an existing database, back up MongoDB and run:
+
+```bash
+pnpm normalizeRoles
+```
+
+The migration lowercases role documents and user `role`/`roleName` values. It checks non-deleted roles first and stops before writing if two role names would collide after normalization; resolve those duplicates before retrying. Run it once against the intended database using the root `.env`.
 
 ## Build and start (production)
 
@@ -176,4 +194,5 @@ npm run addAdmin
 npm run resetAdmin
 npm run user
 npm run migrate:device-api-keys -- --help
+pnpm normalizeRoles
 ```

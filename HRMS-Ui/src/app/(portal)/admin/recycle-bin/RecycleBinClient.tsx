@@ -11,6 +11,10 @@ const TYPE_LABELS: Record<RecycleBinEntityType, string> = {
   department: "Department",
   asset: "Asset",
   assetAssign: "Asset Assignment",
+  departmentAssign: "Department Assignment",
+  holiday: "Holiday",
+  role: "Role",
+  shift: "Shift",
   user: "User",
 };
 
@@ -28,7 +32,7 @@ export default function RecycleBinPage() {
     } catch {
       setMessage({
         type: "error",
-        text: "Failed to load recycle bin items. Admin access is required.",
+        text: "Failed to load recycle bin items. admin access is required.",
       });
     } finally {
       setLoading(false);
@@ -40,11 +44,12 @@ export default function RecycleBinPage() {
   }, [loadItems]);
 
   const handleRestore = async (item: RecycleBinItem) => {
-    setBusyId(item.id);
+    const itemKey = `${item.type}:${item.id}`;
+    setBusyId(itemKey);
     setMessage(null);
     try {
       await recycleBinService.restore(item.type, item.id);
-      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setItems((prev) => prev.filter((i) => i.id !== item.id || i.type !== item.type));
       setMessage({ type: "success", text: `Restored "${item.name}".` });
     } catch {
       setMessage({ type: "error", text: `Failed to restore "${item.name}".` });
@@ -54,11 +59,12 @@ export default function RecycleBinPage() {
   };
 
   const handlePermanentDelete = async (item: RecycleBinItem) => {
-    setBusyId(item.id);
+    const itemKey = `${item.type}:${item.id}`;
+    setBusyId(itemKey);
     setMessage(null);
     try {
       await recycleBinService.permanentDelete(item.type, item.id);
-      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      setItems((prev) => prev.filter((i) => i.id !== item.id || i.type !== item.type));
       setMessage({ type: "success", text: `Permanently deleted "${item.name}".` });
     } catch {
       setMessage({ type: "error", text: `Failed to delete "${item.name}".` });
@@ -94,6 +100,10 @@ export default function RecycleBinPage() {
             <option value="department">Departments</option>
             <option value="asset">Assets</option>
             <option value="assetAssign">Asset Assignments</option>
+            <option value="departmentAssign">Department Assignments</option>
+            <option value="holiday">Holidays</option>
+            <option value="role">Roles</option>
+            <option value="shift">Shifts</option>
             <option value="user">Users</option>
           </select>
         </div>
@@ -149,7 +159,7 @@ export default function RecycleBinPage() {
                       <td className="px-4 py-3 text-right space-x-2">
                         <button
                           type="button"
-                          disabled={busyId === item.id}
+                          disabled={busyId === `${item.type}:${item.id}`}
                           onClick={() => handleRestore(item)}
                           className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
@@ -157,7 +167,7 @@ export default function RecycleBinPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={busyId === item.id}
+                          disabled={busyId === `${item.type}:${item.id}`}
                           onClick={() => handlePermanentDelete(item)}
                           className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                         >

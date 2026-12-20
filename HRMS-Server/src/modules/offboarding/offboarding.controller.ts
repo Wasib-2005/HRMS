@@ -12,7 +12,7 @@ export const getAllOffboardingsController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can access offboarding records'
@@ -34,7 +34,7 @@ export const createOffboardingController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can create offboarding records'
@@ -57,7 +57,7 @@ export const updateOffboardingChecklistController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can update offboarding checklists'

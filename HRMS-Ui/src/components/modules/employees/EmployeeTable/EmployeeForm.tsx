@@ -6,6 +6,7 @@ import { DepartmentInterface } from "@/types/department.types";
 import { RoleInterface } from "@/types/role.types";
 import { ShiftInterface } from "@/types/shift.types";
 import { PASSWORD_PATTERN } from "@/lib/passwordPolicy";
+import PasswordStrengthIndicator from "@/components/ui/PasswordStrengthIndicator";
 import { LuEye, LuEyeOff, LuSparkles } from "react-icons/lu";
 
 interface EmployeeFormProps {
@@ -17,6 +18,7 @@ interface EmployeeFormProps {
   canEditEmployee: boolean;
   handleCreateEmployee: (e: React.FormEvent) => void;
   handleUpdateEmployee: (e: React.FormEvent) => void;
+  handleResetTemporaryPassword: (e: React.FormEvent) => void;
   formError: string;
   formSubmitting: boolean;
   formData: CreateEmployeeInput;
@@ -38,6 +40,7 @@ export default function EmployeeForm({
   canEditEmployee,
   handleCreateEmployee,
   handleUpdateEmployee,
+  handleResetTemporaryPassword,
   formError,
   formSubmitting,
   formData,
@@ -131,6 +134,7 @@ export default function EmployeeForm({
                 {showPassword ? <LuEyeOff className="text-sm" /> : <LuEye className="text-sm" />}
               </button>
             </div>
+            <PasswordStrengthIndicator password={formData.password} t={t} />
             <p className="text-[11px] text-slate-400 mt-1">
               {t("You will be able to review and copy these credentials immediately after saving.")}
             </p>
@@ -146,14 +150,14 @@ export default function EmployeeForm({
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="Employee">{t("Employee")} ({t("Standard Portal")})</option>
-                <option value="HR">HR ({t("Operational Admin")})</option>
-                <option value="Admin">Admin ({t("Super Admin")})</option>
+                <option value="employee">{t("employee")} ({t("Standard Portal")})</option>
+                <option value="hr">hr ({t("Operational access")})</option>
+                <option value="admin">admin ({t("Full access")})</option>
                 {roles
                   .filter(
                     (r) =>
                       (r.status === "active" || r.name === formData.role) &&
-                      !["Admin", "HR", "Employee"].includes(r.name),
+                      !["admin", "hr", "employee"].includes(r.name.toLowerCase()),
                   )
                   .map((r) => (
                     <option key={r._id} value={r.name}>
@@ -278,11 +282,11 @@ export default function EmployeeForm({
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 className="w-full text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0084f4]"
               >
-                <option value="Employee">{t("Employee")}</option>
-                <option value="HR">HR</option>
-                <option value="Admin">Admin</option>
+                <option value="employee">{t("employee")}</option>
+                <option value="hr">hr</option>
+                <option value="admin">admin</option>
                 {roles
-                  .filter((r) => !["Admin", "HR", "Employee"].includes(r.name))
+                  .filter((r) => !["admin", "hr", "employee"].includes(r.name.toLowerCase()))
                   .map((r) => (
                     <option key={r._id} value={r.name}>
                       {r.name}
@@ -366,6 +370,60 @@ export default function EmployeeForm({
             </button>
           </div>
         </form>
+        )}
+
+        {canEditEmployee && (
+          <form onSubmit={handleResetTemporaryPassword} className="space-y-3 border-t border-slate-100 pt-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {t("Temporary Password")}
+              </label>
+              <p className="mb-2 text-[11px] text-slate-500">
+                {t("Setting a temporary password signs out all sessions and requires a password change at next sign-in.")}
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  pattern={PASSWORD_PATTERN}
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  placeholder={t("Enter a temporary password")}
+                  className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="rounded-xl border border-slate-200 px-3 text-slate-500 hover:bg-slate-50"
+                  title={showPassword ? t("Hide password") : t("Show password")}
+                  aria-label={showPassword ? t("Hide password") : t("Show password")}
+                >
+                  {showPassword ? <LuEyeOff className="text-sm" /> : <LuEye className="text-sm" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={generateRandomPassword}
+                  className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-3 text-[11px] font-semibold text-[#0084f4] hover:bg-slate-50"
+                  title={t("Generate secure random password")}
+                >
+                  <LuSparkles className="text-xs" />
+                  {t("Generate")}
+                </button>
+              </div>
+              <PasswordStrengthIndicator password={formData.password} t={t} />
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={formSubmitting || !formData.password}
+                className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl disabled:opacity-50"
+              >
+                {formSubmitting ? t("Setting Password...") : t("Set Temporary Password")}
+              </button>
+            </div>
+          </form>
         )}
 
         </div>

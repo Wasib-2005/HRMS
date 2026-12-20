@@ -181,7 +181,7 @@ export default function ReviewQueuePage() {
   const displayMessage = loadError
     ? {
         type: "error" as const,
-        text: `${t("Failed to load the review queue. Check your HR or Admin access.")} ${loadError}`,
+        text: `${t("Failed to load the review queue. Check your hr or admin access.")} ${loadError}`,
       }
     : message;
 

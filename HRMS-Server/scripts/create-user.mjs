@@ -248,8 +248,8 @@ async function createUser({ email, password }, adminSetup, auth) {
   if (adminSetup.createRole) {
     const now = new Date()
     const role = {
-      name: 'Admin',
-      description: 'Full system access',
+      name: 'admin',
+      description: 'Full system access; all permissions are locked',
       status: 'active',
       permissions: Object.fromEntries(adminPermissions.map(permission => [permission, true])),
       createdBy: user._id,
@@ -281,7 +281,7 @@ async function createUser({ email, password }, adminSetup, auth) {
     { _id: user._id },
     {
       $set: {
-        role: 'Admin',
+        role: 'admin',
         status: 'active',
         isDeleted: false,
         mustChangePassword: true

@@ -20,10 +20,10 @@ export const getReviewQueueController = async (
   next: NextFunction
 ) => {
   try {
-    if (!['Admin', 'HR'].includes(req.userRole || '')) {
+    if (!['admin', 'hr'].includes(req.userRole || '')) {
       return res.status(403).json({
         success: false,
-        message: 'Only Admin or HR can access the review queue'
+        message: 'Only admin or hr can access the review queue'
       })
     }
     const typeParam = asString(req.query.type, 40)
@@ -51,10 +51,10 @@ export const processReviewQueueItemController = async (
   next: NextFunction
 ) => {
   try {
-    if (!['Admin', 'HR'].includes(req.userRole || '') || !req.userId) {
+    if (!['admin', 'hr'].includes(req.userRole || '') || !req.userId) {
       return res.status(403).json({
         success: false,
-        message: 'Only Admin or HR can process review queue items'
+        message: 'Only admin or hr can process review queue items'
       })
     }
     const type = String(req.params.type) as ReviewQueueItemType
@@ -113,7 +113,7 @@ export const deleteReviewQueueItemController = async (
   next: NextFunction
 ) => {
   try {
-    if (!['Admin', 'HR'].includes(req.userRole || '')) {
+    if (!['admin', 'hr'].includes(req.userRole || '')) {
       return res.status(403).json({ success: false, message: 'Forbidden' })
     }
     const type = String(req.params.type) as ReviewQueueItemType

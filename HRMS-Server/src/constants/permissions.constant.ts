@@ -73,10 +73,6 @@ export const ADMIN_ROLE_REQUIRED_PERMISSIONS = [
   'manageLeaveBalance'
 ] as const satisfies readonly PermissionKey[]
 
-const requiredAdminPermissions = new Set<string>(
-  ADMIN_ROLE_REQUIRED_PERMISSIONS
-)
-
 export type PermissionsMap = Record<PermissionKey, boolean>
 
 export const normalizeRolePermissions = (
@@ -86,7 +82,7 @@ export const normalizeRolePermissions = (
   Object.fromEntries(
     PERMISSIONS_LIST.map(permission => [
       permission,
-      roleName === 'Admin' && requiredAdminPermissions.has(permission)
+      roleName?.trim().toLowerCase() === 'admin'
         ? true
         : permissions?.[permission] === true
     ])

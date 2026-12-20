@@ -21,7 +21,7 @@ const Reset = () => {
                 <div className="space-y-2">
                     <h1 className="text-2xl font-semibold text-slate-900">{t("Password reset")}</h1>
                     <p className="text-sm text-slate-600">
-                        {t("Self-service password reset is unavailable. Contact your HR or system administrator for help.")}
+                        {t("Self-service password reset is unavailable. Contact Human Resources or your system administrator for help.")}
                     </p>
                 </div>
                 <Link
