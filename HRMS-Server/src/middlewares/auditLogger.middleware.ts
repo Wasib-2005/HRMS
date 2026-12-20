@@ -1,5 +1,6 @@
 ﻿import type { NextFunction, Request, Response } from 'express'
 import { AuditLog } from '../modules/auditLog/auditLog.model.js'
+import User from '../modules/auth/user.model.js'
 import { logger } from '../utils/logger.js'
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -64,20 +65,35 @@ export const authSignInAuditMiddleware = (
   if (req.method !== 'POST') return next()
 
   res.on('finish', () => {
-    const outcome = res.statusCode >= 200 && res.statusCode < 300
-      ? 'SUCCESS'
-      : 'FAILURE'
-    AuditLog.create({
-      actorEmail: 'unknown',
-      actorRole: 'Unknown',
-      action: `SIGN_IN_${outcome}`,
-      targetResource: 'auth',
-      details: {
-        statusCode: res.statusCode,
-        outcome: outcome.toLowerCase()
-      },
-      ipAddress: req.ip || req.socket.remoteAddress || ''
-    }).catch(() => {
+    void (async () => {
+      const submittedEmail = req.get('x-hrms-login-email')?.trim()
+      const attemptedEmail =
+        submittedEmail &&
+        submittedEmail.length <= 254 &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)
+          ? submittedEmail.toLowerCase()
+          : undefined
+      const user = attemptedEmail
+        ? await User.findOne({ email: attemptedEmail })
+            .select('email role')
+            .lean<{ email: string; role?: string }>()
+        : null
+      const outcome = res.statusCode >= 200 && res.statusCode < 300
+        ? 'SUCCESS'
+        : 'FAILURE'
+
+      await AuditLog.create({
+        actorEmail: user?.email || attemptedEmail || 'unknown',
+        actorRole: user?.role || 'Unknown',
+        action: `SIGN_IN_${outcome}`,
+        targetResource: 'auth',
+        details: {
+          statusCode: res.statusCode,
+          outcome: outcome.toLowerCase()
+        },
+        ipAddress: req.ip || req.socket.remoteAddress || ''
+      })
+    })().catch(() => {
       logger.error({ message: 'Failed to record sign-in audit event' })
     })
   })
