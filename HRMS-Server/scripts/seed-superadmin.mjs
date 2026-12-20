@@ -22,13 +22,17 @@ async function seed() {
   const client = new MongoClient(process.env.MONGO_URI);
   await client.connect();
   const db = client.db();
+  const trustedOrigins = (process.env.ALLOW_ORIGIN || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
 
   const auth = betterAuth({
     database: mongodbAdapter(db, { client }),
     secret: process.env.BETTER_AUTH_SECRET || '',
-    baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:5000',
+    baseURL: process.env.BETTER_AUTH_URL,
     emailAndPassword: { enabled: true },
-    trustedOrigins: ['http://localhost:5000', 'http://localhost:3000']
+    trustedOrigins
   });
 
   const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password, ADMIN_NAME: name } = process.env;

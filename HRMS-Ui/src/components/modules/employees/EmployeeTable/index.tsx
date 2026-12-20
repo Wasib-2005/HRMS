@@ -563,7 +563,7 @@ export default function EmployeeTable() {
               <div>
                 <span className="text-slate-400 font-medium">{t("Portal URL:")}</span>
                 <p className="font-mono text-slate-700 font-semibold select-all">
-                  http://localhost:3000/login
+                  {typeof window === "undefined" ? "/login" : `${window.location.origin}/login`}
                 </p>
               </div>
 
@@ -609,7 +609,7 @@ export default function EmployeeTable() {
               <button
                 type="button"
                 onClick={() => {
-                  const text = `Welcome to EuITSols HRMS!\n\nPortal: http://localhost:3000/login\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.password}\nRole: ${createdCredentials.role}\nDepartment: ${createdCredentials.departmentName}\n\nPlease change your password after your first login under Profile Settings.`;
+                  const text = `Welcome to EuITSols HRMS!\n\nPortal: ${window.location.origin}/login\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.password}\nRole: ${createdCredentials.role}\nDepartment: ${createdCredentials.departmentName}\n\nPlease change your password after your first login under Profile Settings.`;
                   navigator.clipboard.writeText(text);
                   setCopiedCredentials(true);
                   setTimeout(() => setCopiedCredentials(false), 3000);
