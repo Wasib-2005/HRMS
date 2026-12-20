@@ -28,6 +28,7 @@ export interface EmployeeQueryOptions {
 
 export interface EmployeeSummary {
   _id: string
+  shortId?: string
   name: string
   email: string
   role: string

@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api'
 import { MongoClient } from 'mongodb'
 import { mongodbAdapter } from '@better-auth/mongo-adapter'
 import { envConfig } from './env.config.js'
-import User from '../modules/auth/user.model.js'
+import User, { generateUniqueUserShortId } from '../modules/auth/user.model.js'
 
 const mongoURI = process.env.MONGO_URI || envConfig.mongoUri
 if (!mongoURI) {
@@ -44,6 +44,11 @@ export const auth = betterAuth({
         type: 'boolean',
         required: false,
         defaultValue: false,
+        input: false
+      },
+      shortId: {
+        type: 'string',
+        required: false,
         input: false
       }
     }
@@ -95,6 +100,14 @@ export const auth = betterAuth({
             return { data: { ...userData, role: 'admin' } }
           }
           return { data: userData }
+        },
+        after: async user => {
+          if (!user?.id) return
+          const shortId = await generateUniqueUserShortId(user.id, user.id)
+          await db.collection('user').updateOne(
+            { _id: (user as any)._id ?? user.id, $or: [{ shortId: { $exists: false } }, { shortId: null }, { shortId: '' }] },
+            { $set: { shortId } }
+          )
         }
       }
     },

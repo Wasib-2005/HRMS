@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import { ObjectId, type Document } from 'mongodb'
 import { randomUUID } from 'node:crypto'
-import User from '../auth/user.model.js'
+import User, { generateUniqueUserShortId } from '../auth/user.model.js'
 import Attendance from '../attendance/attendance.model.js'
 import { LeaveRequest } from '../leave/leave.model.js'
 import { leaveService } from '../leave/leave.service.js'
@@ -11,6 +11,7 @@ import { hashPassword } from 'better-auth/crypto'
 import Role from '../role/role.model.js'
 import {
   isAdminRoleName,
+  isSystemRoleName,
   normalizeSystemRoleName,
   SYSTEM_ROLES
 } from '../../constants/roles.constant.js'
@@ -31,6 +32,7 @@ import { escapeRegex } from '../../utils/query.util.js'
 
 interface EmployeeUserFields {
   _id: mongoose.Types.ObjectId
+  shortId?: string
   name?: string
   email: string
   role?: string
@@ -154,6 +156,9 @@ export const employeeService = {
 
       createdUser.role = assignedRole
       createdUser.status = status
+      if (!createdUser.shortId) {
+        createdUser.shortId = await generateUniqueUserShortId(createdUser._id, createdUser._id)
+      }
       if (shiftId && mongoose.Types.ObjectId.isValid(shiftId)) {
         createdUser.shift = new mongoose.Types.ObjectId(shiftId)
       }
@@ -241,9 +246,13 @@ export const employeeService = {
 
     if (search) {
       const prefixSearch = new RegExp(`^${escapeRegex(search)}`, 'i')
+      const normalizedShortId = search.trim().replace(/^#/, '').toUpperCase()
       filter.$or = [
         { name: prefixSearch },
-        { email: prefixSearch }
+        { email: prefixSearch },
+        ...(normalizedShortId
+          ? [{ shortId: new RegExp(`^${escapeRegex(normalizedShortId)}`, 'i') }]
+          : [])
       ]
     }
 
@@ -285,31 +294,79 @@ export const employeeService = {
       User.countDocuments(filter)
     ])
 
-    // Hydrate each user with their active department assignment
+    // Ensure any legacy user without shortId gets one persisted on read
+    for (const u of users) {
+      if (!u.shortId) {
+        const uid = String(u._id)
+        const shortId = await generateUniqueUserShortId(uid, uid)
+        await User.updateOne({ _id: u._id }, { $set: { shortId } })
+        u.shortId = shortId
+      }
+    }
+
+    // Hydrate each user with their active department assignment and role status
     const userIds = users.map(u => u._id)
-    const assignments = await DepartmentAssign.find({
-      user: { $in: userIds },
-      status: 'active'
-    })
-      .populate({ path: 'department', select: 'dept_id name status' })
-      .lean()
+    const roleNames = Array.from(
+      new Set(users.map((u: any) => normalizeSystemRoleName(u.role || 'employee')))
+    )
+
+    const [assignments, roleDocs] = await Promise.all([
+      DepartmentAssign.find({
+        user: { $in: userIds },
+        status: 'active'
+      })
+        .populate({ path: 'department', select: 'dept_id name status' })
+        .lean(),
+      Role.find({ name: { $in: roleNames } })
+        .setOptions({ includeDeleted: true })
+        .select('name status isDeleted')
+        .sort({ isDeleted: 1, updatedAt: -1 })
+        .lean()
+    ])
 
     const assignmentMap = new Map()
     assignments.forEach(a => {
       assignmentMap.set(a.user.toString(), a.department)
     })
 
-    const employees = users.map((user: any) => ({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: normalizeSystemRoleName(user.role || 'employee'),
-      status: user.status || 'active',
-      department: assignmentMap.get(user._id.toString()) || null,
-      shift: user.shift || null,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt
-    }))
+    const roleMap = new Map<string, { status?: string; isDeleted?: boolean }>()
+    roleDocs.forEach((r: any) => {
+      const key = String(r.name || '').toLowerCase()
+      const existing = roleMap.get(key)
+      // Prefer active non-deleted role record if a deleted one with the same name also exists
+      if (!existing || (existing.isDeleted && !r.isDeleted)) {
+        roleMap.set(key, { status: r.status, isDeleted: Boolean(r.isDeleted) })
+      }
+    })
+
+    const employees = users.map((user: any) => {
+      const normalizedRole = normalizeSystemRoleName(user.role || 'employee')
+      const roleDoc = roleMap.get(normalizedRole)
+      let roleStatus: 'active' | 'disabled' | 'deleted' = 'active'
+      if (roleDoc) {
+        if (roleDoc.isDeleted) {
+          roleStatus = 'deleted'
+        } else if (roleDoc.status === 'disabled' || roleDoc.status === 'inactive') {
+          roleStatus = 'disabled'
+        }
+      } else if (!isSystemRoleName(normalizedRole)) {
+        roleStatus = 'deleted'
+      }
+
+      return {
+        _id: user._id,
+        shortId: user.shortId,
+        name: user.name,
+        email: user.email,
+        role: normalizedRole,
+        roleStatus,
+        status: user.status || 'active',
+        department: assignmentMap.get(user._id.toString()) || null,
+        shift: user.shift || null,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      }
+    })
 
     return {
       employees,

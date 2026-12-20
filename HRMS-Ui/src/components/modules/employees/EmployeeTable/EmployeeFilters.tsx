@@ -63,8 +63,8 @@ export default function EmployeeFilters({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={t("Search by name or email address...")}
-            placeholder={t("Search by name or email address...")}
+            aria-label={t("Search by name, email, or 6-char ID...")}
+            placeholder={t("Search by name, email, or 6-char ID...")}
             className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] focus:ring-1 focus:ring-[#0084f4]"
           />
         </form>

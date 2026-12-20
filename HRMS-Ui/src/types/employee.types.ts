@@ -1,8 +1,10 @@
 export interface EmployeeRecord {
   _id: string;
+  shortId?: string;
   name: string;
   email: string;
   role: string;
+  roleStatus?: 'active' | 'disabled' | 'inactive' | 'deleted' | string;
   status: 'active' | 'disabled' | string;
   department?: {
     _id?: string;
