@@ -141,7 +141,7 @@ async function main() {
     await client.connect()
     const db = client.db()
     const user = await db.collection('user').findOne({ email })
-    if (!user || user.role !== 'Admin' || user.status === 'disabled' || user.isDeleted === true) {
+    if (!user || user.role?.toLowerCase() !== 'admin' || user.status === 'disabled' || user.isDeleted === true) {
       throw new Error(`No active Admin account was found for ${email}.`)
     }
 

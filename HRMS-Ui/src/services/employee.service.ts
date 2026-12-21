@@ -19,6 +19,12 @@ export const employeeService = {
   update: (id: string, data: UpdateEmployeeInput) =>
     apiClient.put<ApiResponse<EmployeeRecord>>(`/employees/${id}`, data),
 
+  resetTemporaryPassword: (id: string, temporaryPassword: string) =>
+    apiClient.patch<ApiResponse<{ id: string; email: string }>>(
+      `/employees/${id}/temporary-password`,
+      { temporaryPassword },
+    ),
+
   delete: (id: string) =>
     apiClient.delete<ApiResponse<{ message: string; id: string }>>(`/employees/${id}`),
 };

@@ -2,8 +2,26 @@ import type { Types } from 'mongoose'
 import Role from './role.model.js'
 import type { RoleInterface } from './role.interface.js'
 import { PERMISSIONS_LIST } from '../../constants/permissions.constant.js'
-import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
+import {
+  isAdminRoleName,
+  normalizeSystemRoleName,
+  SYSTEM_ROLES
+} from '../../constants/roles.constant.js'
 import User from '../auth/user.model.js'
+import { escapeRegex } from '../../utils/query.util.js'
+import ApiError from '../../utils/ApiError.js'
+
+const rethrowRoleWriteError = (error: unknown): never => {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 11000
+  ) {
+    throw new ApiError(409, 'Role already exists.')
+  }
+  throw error
+}
 
 type AuthorizationRole = {
   status?: string
@@ -24,12 +42,21 @@ export const invalidateRoleAuthorizationCache = () => {
 export const getRoleAuthorizationData = async (
   name: string
 ): Promise<AuthorizationRole | null> => {
-  const cached = roleAuthorizationCache.get(name)
+  const cacheKey = normalizeSystemRoleName(name)
+  const cached = roleAuthorizationCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) return cached.role
 
-  const role = await Role.findOne({ name, isDeleted: false })
+  const role = await Role.findOne({
+    name: cacheKey,
+    isDeleted: false
+  })
     .select('status permissions')
-    .lean<AuthorizationRole>()
+    .lean<AuthorizationRole>() || await Role.findOne({
+      name: new RegExp(`^${escapeRegex(cacheKey)}$`, 'i'),
+      isDeleted: false
+    })
+      .select('status permissions')
+      .lean<AuthorizationRole>()
   if (roleAuthorizationCache.size >= 500) {
     for (const [cachedName, cachedRole] of roleAuthorizationCache) {
       if (cachedRole.expiresAt <= Date.now()) {
@@ -40,7 +67,7 @@ export const getRoleAuthorizationData = async (
       roleAuthorizationCache.clear()
     }
   }
-  roleAuthorizationCache.set(name, {
+  roleAuthorizationCache.set(cacheKey, {
     role,
     expiresAt: Date.now() + ROLE_AUTHORIZATION_CACHE_TTL_MS
   })
@@ -52,17 +79,19 @@ const buildPermissions = (allowed: readonly string[]) =>
 
 const ensureDefaultRoles = async () => {
   const adminUser = await User.findOne({
-    role: 'Admin',
+    role: /^admin$/i,
     status: 'active',
     isDeleted: { $ne: true }
   }).select('_id').lean<{ _id: Types.ObjectId }>()
   if (!adminUser) return
 
   const existingRoles = await Role.find({
-    name: { $in: SYSTEM_ROLES },
+    name: {
+      $in: SYSTEM_ROLES.map(role => new RegExp(`^${escapeRegex(role)}$`, 'i'))
+    },
     isDeleted: false
   }).select('name').lean()
-  const existingNames = new Set(existingRoles.map(role => role.name))
+  const existingNames = new Set(existingRoles.map(role => role.name.toLowerCase()))
 
   const hrPermissions = PERMISSIONS_LIST.filter(
     p =>
@@ -85,15 +114,14 @@ const ensureDefaultRoles = async () => {
 
   const defaultRoles = [
     {
-      name: 'Admin',
-      description:
-        'Configurable administrator permissions; role administration stays enabled to prevent lockout',
+      name: 'admin',
+      description: 'Full system access; all permissions are locked',
       permissions: buildPermissions(PERMISSIONS_LIST),
       status: 'active',
       createdBy: adminUser._id
     },
     {
-      name: 'HR',
+      name: 'hr',
       description:
         'Employees, attendance, shifts and holidays, leave, payslips, assets, reports',
       permissions: buildPermissions(hrPermissions),
@@ -101,14 +129,14 @@ const ensureDefaultRoles = async () => {
       createdBy: adminUser._id
     },
     {
-      name: 'Employee',
+      name: 'employee',
       description:
         'View only: own profile, attendance, leave balance and history, payslips and assets; change own password',
       permissions: buildPermissions(employeePermissions),
       status: 'active',
       createdBy: adminUser._id
     }
-  ].filter(role => !existingNames.has(role.name))
+  ].filter(role => !existingNames.has(role.name.toLowerCase()))
 
   if (defaultRoles.length > 0) {
     await Role.insertMany(defaultRoles)
@@ -138,7 +166,10 @@ export const getRoleRecycleBinService = async (
 }
 
 export const findRoleByNameService = async (name: string) => {
-  return await Role.findOne({ name })
+  const normalizedName = normalizeSystemRoleName(name)
+  return await Role.findOne({
+    name: new RegExp(`^${escapeRegex(normalizedName)}$`, 'i')
+  })
 }
 
 export const createRoleService = async (roleData: {
@@ -147,25 +178,33 @@ export const createRoleService = async (roleData: {
   permissions?: RoleInterface['permissions']
   createdBy?: any
 }) => {
-  const role = await Role.create(roleData)
-  invalidateRoleAuthorizationCache()
-  return role
+  try {
+    const role = await Role.create(roleData)
+    invalidateRoleAuthorizationCache()
+    return role
+  } catch (error) {
+    rethrowRoleWriteError(error)
+  }
 }
 
 export const updateRoleService = async (
   roleId: string,
   updateData: Record<string, any>
 ) => {
-  const role = await Role.findByIdAndUpdate(
-    roleId,
-    { $set: updateData },
-    {
-      new: true,
-      runValidators: true
-    }
-  )
-  invalidateRoleAuthorizationCache()
-  return role
+  try {
+    const role = await Role.findByIdAndUpdate(
+      roleId,
+      { $set: updateData },
+      {
+        new: true,
+        runValidators: true
+      }
+    )
+    invalidateRoleAuthorizationCache()
+    return role
+  } catch (error) {
+    rethrowRoleWriteError(error)
+  }
 }
 
 export const deleteRoleService = async (roleId: string, userId?: any) => {

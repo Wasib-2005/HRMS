@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api'
 import { MongoClient } from 'mongodb'
 import { mongodbAdapter } from '@better-auth/mongo-adapter'
 import { envConfig } from './env.config.js'
-import User from '../modules/auth/user.model.js'
+import User, { generateUniqueUserShortId } from '../modules/auth/user.model.js'
 
 const mongoURI = process.env.MONGO_URI || envConfig.mongoUri
 if (!mongoURI) {
@@ -25,7 +25,7 @@ export const auth = betterAuth({
       role: {
         type: 'string',
         required: false,
-        defaultValue: 'Employee',
+        defaultValue: 'employee',
         input: false
       },
       mustChangePassword: {
@@ -44,6 +44,11 @@ export const auth = betterAuth({
         type: 'boolean',
         required: false,
         defaultValue: false,
+        input: false
+      },
+      shortId: {
+        type: 'string',
+        required: false,
         input: false
       }
     }
@@ -75,8 +80,8 @@ export const auth = betterAuth({
     }
   },
   advanced: {
-    useSecureCookies: envConfig.isProduction,
-    ...(envConfig.isProduction
+    useSecureCookies: envConfig.isSecure,
+    ...(envConfig.isSecure
       ? {
           defaultCookieAttributes: {
             sameSite: 'none' as const,
@@ -92,9 +97,17 @@ export const auth = betterAuth({
           const existingCount = await db.collection('user').countDocuments()
           const userData = { ...user, status: 'active', isDeleted: false }
           if (existingCount === 0) {
-            return { data: { ...userData, role: 'Admin' } }
+            return { data: { ...userData, role: 'admin' } }
           }
           return { data: userData }
+        },
+        after: async user => {
+          if (!user?.id) return
+          const shortId = await generateUniqueUserShortId(user.id, user.id)
+          await db.collection('user').updateOne(
+            { _id: (user as any)._id ?? user.id, $or: [{ shortId: { $exists: false } }, { shortId: null }, { shortId: '' }] },
+            { $set: { shortId } }
+          )
         }
       }
     },
@@ -106,8 +119,8 @@ export const auth = betterAuth({
             .lean<{ status?: string; isDeleted?: boolean }>()
           if (user?.status === 'disabled' || user?.isDeleted === true) {
             throw APIError.from('FORBIDDEN', {
-              code: 'ACCOUNT_DISABLED',
-              message: 'This account is disabled.'
+              code: 'ACCOUNT_ACCESS_REVOKED',
+              message: "You don't have permission to access this site. Contact Human Resources or an administrator."
             })
           }
           if (user?.status === undefined) {

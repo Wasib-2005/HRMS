@@ -191,6 +191,40 @@ export const employeeController = {
     }
   },
 
+  async resetTemporaryPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.userId || !req.userEmail || !req.userRole) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' })
+      }
+
+      const temporaryPassword = req.body?.temporaryPassword
+      if (typeof temporaryPassword !== 'string' || !isValidPassword(temporaryPassword)) {
+        return res.status(400).json({
+          success: false,
+          message: PASSWORD_POLICY_MESSAGE
+        })
+      }
+
+      const result = await employeeService.resetTemporaryPassword(
+        req.params.id as string,
+        temporaryPassword,
+        {
+          id: req.userId,
+          email: req.userEmail,
+          role: req.userRole
+        }
+      )
+
+      return res.status(200).json({
+        success: true,
+        message: 'Temporary password set. The employee must change it after signing in.',
+        data: result
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+
   /**
    * Delete / deactivate employee
    */

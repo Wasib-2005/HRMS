@@ -80,6 +80,7 @@ if (allowedOrigins.length === 0) {
 }
 
 const betterAuthUrl = parseOrigin('BETTER_AUTH_URL', requiredEnv('BETTER_AUTH_URL'))
+const isSecure = new URL(betterAuthUrl).protocol === 'https:'
 const configuredTrustProxy = requiredEnv('TRUST_PROXY')
 if (configuredTrustProxy === 'true') {
   throw new Error('TRUST_PROXY must be a trusted hop count or subnet, not true.')
@@ -125,7 +126,8 @@ export const envConfig = {
   trustProxy,
   mongoMaxPoolSize,
   timezone,
-  isProduction: productionValue === 'true' || nodeEnv === 'production'
+  isProduction: productionValue === 'true' || nodeEnv === 'production',
+  isSecure
 }
 
 export default envConfig

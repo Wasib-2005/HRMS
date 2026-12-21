@@ -95,7 +95,7 @@ export default function AdminDashboard() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            {t("Admin Console")}
+            {t("admin console")}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {t("System configuration, user management, and security governance for")} {user?.name || t("Administrator")}.

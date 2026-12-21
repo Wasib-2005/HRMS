@@ -39,20 +39,20 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      PORT: "3000"
+      PORT: "${CLIENT_PORT:?Set CLIENT_PORT in the root .env}"
       HOSTNAME: 0.0.0.0
     depends_on:
       server:
         condition: service_healthy
     ports:
-      - "${CLIENT_PORT:?Set CLIENT_PORT in the root .env}:3000"
+      - "${CLIENT_PORT:?Set CLIENT_PORT in the root .env}:${CLIENT_PORT:?Set CLIENT_PORT in the root .env}"
     healthcheck:
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+          "fetch('http://127.0.0.1:' + process.env.PORT).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
         ]
       interval: 15s
       timeout: 5s

@@ -47,14 +47,14 @@ export default function Sidebar() {
 
   // Determine active workspace category strictly among the 3 system roles
   const roleCategory: AppRole =
-    role === "Admin"
-      ? "Admin"
-      : role === "HR"
-      ? "HR"
-      : "Employee";
+    role === "admin"
+      ? "admin"
+      : role === "hr"
+      ? "hr"
+      : "employee";
 
   const workspaceTitle = `${roleCategory} ${t("Workspace")}`;
-  const isSystemRole = role === "Admin" || role === "HR" || role === "Employee";
+  const isSystemRole = role === "admin" || role === "hr" || role === "employee";
   const overviewItems: NavItem[] = isSystemRole
     ? ROLE_OVERVIEW_MENUS[roleCategory].filter(
         (item) =>

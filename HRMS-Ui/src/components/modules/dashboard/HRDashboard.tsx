@@ -88,7 +88,7 @@ export default function HRDashboard() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            {t("HR Workspace")}
+            {t("hr workspace")}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {t("Human resources operations, employee directory, and company workforce management.")}

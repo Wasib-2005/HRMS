@@ -3,7 +3,6 @@ import {
   PERMISSIONS_LIST,
   type PermissionKey
 } from '../../constants/permissions.constant.js'
-import { SYSTEM_ROLES } from '../../constants/roles.constant.js'
 import type { RoleInterface } from './role.interface.js'
 
 // Programmatically build the Mongoose permissions sub-object
@@ -20,7 +19,8 @@ const roleSchema = new Schema<RoleInterface>(
     name: {
       type: String,
       required: [true, 'Role name is required'],
-      trim: true
+      trim: true,
+      lowercase: true
     },
     description: {
       type: String,

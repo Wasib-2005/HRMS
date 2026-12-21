@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function LeaveRequestPage() {
   return (
-    <RoleGuard allowedRoles={["Employee"]}>
+    <RoleGuard allowedRoles={["employee"]}>
       <EmployeeLeaveRequestView />
     </RoleGuard>
   );

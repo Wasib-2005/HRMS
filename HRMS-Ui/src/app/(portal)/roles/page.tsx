@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RolesPage() {
   return (
-    <RoleGuard allowedRoles={["Admin"]}>
+    <RoleGuard allowedRoles={["admin"]}>
       <RoleTable />
     </RoleGuard>
   );

@@ -2,6 +2,18 @@ import { siteConfig } from "@/config/site.config";
 
 let redirectingToLogin = false;
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
 }
@@ -78,12 +90,20 @@ class ApiClient {
     }
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
+      const errorBody: {
+        message?: string;
+        code?: string;
+        error?: { message?: string; code?: string };
+      } = await response.json().catch(() => ({}));
       const message =
         errorBody.error?.message ||
         errorBody.message ||
         `Request failed with status ${response.status}`;
-      throw new Error(message);
+      throw new ApiError(
+        message,
+        response.status,
+        errorBody.code || errorBody.error?.code,
+      );
     }
 
     return response.json() as Promise<T>;

@@ -160,7 +160,7 @@ export const leaveController = {
    */
   async getAllRequests(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!['Admin', 'HR'].includes(req.userRole || '')) {
+      if (!['admin', 'hr'].includes(req.userRole || '')) {
         return res.status(403).json({ success: false, message: 'Forbidden.' });
       }
       const { page, limit } = parsePagination(req.query.page, req.query.limit, {

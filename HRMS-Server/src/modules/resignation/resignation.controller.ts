@@ -57,7 +57,7 @@ export const getAllResignationsController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin') {
+    if (req.userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only admins can view all resignations'
@@ -79,7 +79,7 @@ export const updateResignationStatusController = async (
   next: NextFunction
 ) => {
   try {
-    if (req.userRole !== 'Admin' || !req.userId) {
+    if (req.userRole !== 'admin' || !req.userId) {
       return res.status(403).json({
         success: false,
         message: 'Only admins can review resignations'

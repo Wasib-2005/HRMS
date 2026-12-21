@@ -1,4 +1,4 @@
-export const SYSTEM_ROLES = ['Admin', 'HR', 'Employee'] as const;
+export const SYSTEM_ROLES = ['admin', 'hr', 'employee'] as const;
 
 export type AppRole = (typeof SYSTEM_ROLES)[number];
 

@@ -42,6 +42,13 @@ router.put(
   employeeController.updateEmployee
 )
 
+router.patch(
+  '/:id/temporary-password',
+  verifyUser,
+  verifyPermissions(['updateEmployee']),
+  employeeController.resetTemporaryPassword
+)
+
 router.delete(
   '/:id',
   verifyUser,

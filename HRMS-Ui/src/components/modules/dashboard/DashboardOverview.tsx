@@ -17,11 +17,11 @@ export default function DashboardOverview() {
   }
 
   // Strictly segregated dashboards by role
-  if (role === "Employee" || isEmployee) {
+  if (role === "employee" || isEmployee) {
     return <EmployeeDashboard />;
   }
 
-  if (role === "HR" || isHR) {
+  if (role === "hr" || isHR) {
     return <HRDashboard />;
   }
 

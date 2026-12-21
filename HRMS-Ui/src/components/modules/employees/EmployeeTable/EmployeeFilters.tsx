@@ -63,8 +63,8 @@ export default function EmployeeFilters({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={t("Search by name or email address...")}
-            placeholder={t("Search by name or email address...")}
+            aria-label={t("Search by name, email, or 6-char ID...")}
+            placeholder={t("Search by name, email, or 6-char ID...")}
             className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#0084f4] focus:ring-1 focus:ring-[#0084f4]"
           />
         </form>
@@ -152,14 +152,14 @@ export default function EmployeeFilters({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0084f4]"
               >
                 <option value="all">{t("All Roles")}</option>
-                <option value="Admin">Admin</option>
-                <option value="HR">HR</option>
-                <option value="Employee">Employee</option>
+                <option value="admin">admin</option>
+                <option value="hr">hr</option>
+                <option value="employee">employee</option>
                 {roles
                   .filter(
                     (role) =>
                       role.status === "active" &&
-                      !["Admin", "HR", "Employee"].includes(role.name),
+                      !["admin", "hr", "employee"].includes(role.name.toLowerCase()),
                   )
                   .map((role) => (
                     <option key={role._id} value={role.name}>

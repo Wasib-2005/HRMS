@@ -3,6 +3,7 @@ import { fromNodeHeaders } from 'better-auth/node'
 import { auth } from '../config/auth.config.js'
 import User from '../modules/auth/user.model.js'
 import { normalizeRolePermissions } from '../constants/permissions.constant.js'
+import { normalizeSystemRoleName } from '../constants/roles.constant.js'
 import { getRoleAuthorizationData } from '../modules/role/role.service.js'
 
 export const verifyUserMiddleware = async (
@@ -24,7 +25,11 @@ export const verifyUserMiddleware = async (
       .select('name email role status isDeleted mustChangePassword')
       .lean()
     if (!dbUser || dbUser.status !== 'active' || dbUser.isDeleted === true) {
-      res.status(401).json({ message: 'Unauthorized' })
+      res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_ACCESS_REVOKED',
+        message: "You don't have permission to access this site. Contact Human Resources or an administrator."
+      })
       return
     }
 
@@ -32,7 +37,8 @@ export const verifyUserMiddleware = async (
     req.username = dbUser.name || dbUser.email
     req.userEmail = dbUser.email
 
-    const userRole = dbUser.role || 'Employee'
+    const storedRole = dbUser.role || 'employee'
+    const userRole = normalizeSystemRoleName(storedRole)
     req.userRole = userRole
 
     const requestedPath = req.originalUrl.split('?')[0]
@@ -48,9 +54,17 @@ export const verifyUserMiddleware = async (
       return
     }
 
-    const roleDoc = await getRoleAuthorizationData(userRole)
+    const roleDoc = await getRoleAuthorizationData(storedRole)
+    if (!roleDoc || roleDoc.status !== 'active') {
+      res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_ACCESS_REVOKED',
+        message: "You don't have permission to access this site. Contact Human Resources or an administrator."
+      })
+      return
+    }
     req.permissions = normalizeRolePermissions(
-      roleDoc?.status === 'active' ? roleDoc.permissions : undefined,
+      roleDoc.permissions,
       userRole
     )
 

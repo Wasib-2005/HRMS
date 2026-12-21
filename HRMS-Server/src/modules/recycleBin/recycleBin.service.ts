@@ -1,11 +1,27 @@
 import mongoose from 'mongoose'
+import { ObjectId } from 'mongodb'
 import { authMongoClient } from '../../config/auth.config.js'
 import Department from '../department/department.model.js'
 import { Asset } from '../asset/asset.model.js'
 import { AssetAssign } from '../assetAssign/assetAssign.model.js'
 import { User } from '../auth/user.model.js'
+import Role from '../role/role.model.js'
+import { invalidateRoleAuthorizationCache } from '../role/role.service.js'
+import Shift from '../shift/shift.model.js'
+import DepartmentAssign from '../departmentAssign/departmentAssign.model.js'
+import Holiday from '../holiday/holiday.model.js'
+import { isSystemRoleName } from '../../constants/roles.constant.js'
+import ApiError from '../../utils/ApiError.js'
 
-export type RecycleBinEntityType = 'department' | 'asset' | 'assetAssign' | 'user'
+export type RecycleBinEntityType =
+  | 'department'
+  | 'asset'
+  | 'assetAssign'
+  | 'departmentAssign'
+  | 'holiday'
+  | 'role'
+  | 'shift'
+  | 'user'
 
 export interface RecycleBinItem {
   id: string
@@ -21,7 +37,16 @@ export const getRecycleBinItemsService = async (
   limit = 50
 ): Promise<RecycleBinItem[]> => {
   const fetchLimit = page * limit
-  const [depts, assets, assigns, users] = await Promise.all([
+  const [
+    depts,
+    assets,
+    assigns,
+    users,
+    departmentAssignments,
+    holidays,
+    roles,
+    shifts
+  ] = await Promise.all([
     !type || type === 'department'
       ? Department.find({ isDeleted: true })
           .setOptions({ includeDeleted: true })
@@ -49,6 +74,38 @@ export const getRecycleBinItemsService = async (
     !type || type === 'user'
       ? User.find({ isDeleted: true })
           .select('_id name email deletedAt')
+          .sort({ deletedAt: -1 })
+          .limit(fetchLimit)
+          .lean()
+      : Promise.resolve([]),
+    !type || type === 'departmentAssign'
+      ? DepartmentAssign.find({ isDeleted: true })
+          .setOptions({ includeDeleted: true })
+          .select('_id user dept_id status deletedAt')
+          .sort({ deletedAt: -1 })
+          .limit(fetchLimit)
+          .lean()
+      : Promise.resolve([]),
+    !type || type === 'holiday'
+      ? Holiday.find({ isDeleted: true })
+          .setOptions({ includeDeleted: true })
+          .select('_id titleEn type startDate endDate deletedAt')
+          .sort({ deletedAt: -1 })
+          .limit(fetchLimit)
+          .lean()
+      : Promise.resolve([]),
+    !type || type === 'role'
+      ? Role.find({ isDeleted: true })
+          .setOptions({ includeDeleted: true })
+          .select('_id name description deletedAt')
+          .sort({ deletedAt: -1 })
+          .limit(fetchLimit)
+          .lean()
+      : Promise.resolve([]),
+    !type || type === 'shift'
+      ? Shift.find({ isDeleted: true })
+          .setOptions({ includeDeleted: true })
+          .select('_id shiftTitle startAt endAt department deletedAt')
           .sort({ deletedAt: -1 })
           .limit(fetchLimit)
           .lean()
@@ -82,6 +139,36 @@ export const getRecycleBinItemsService = async (
         name: u.name || u.email || 'User',
         details: u.email || 'User account',
         deletedAt: u.deletedAt ?? null
+      })),
+    ...departmentAssignments.map((assignment): RecycleBinItem => ({
+        id: String(assignment._id),
+        type: 'departmentAssign',
+        name: `Department Assignment #${String(assignment._id).slice(-6)}`,
+        details: `Employee ID: ${String(assignment.user)}; Department: ${assignment.dept_id}`,
+        deletedAt: assignment.deletedAt ?? null
+      })),
+    ...holidays.map((holiday): RecycleBinItem => ({
+        id: String(holiday._id),
+        type: 'holiday',
+        name: holiday.titleEn,
+        details: `${holiday.type}: ${
+          holiday.startDate.toISOString().slice(0, 10)
+        } - ${holiday.endDate.toISOString().slice(0, 10)}`,
+        deletedAt: holiday.deletedAt ?? null
+      })),
+    ...roles.map((role): RecycleBinItem => ({
+        id: String(role._id),
+        type: 'role',
+        name: role.name,
+        details: role.description || 'Role',
+        deletedAt: role.deletedAt ?? null
+      })),
+    ...shifts.map((shift): RecycleBinItem => ({
+        id: String(shift._id),
+        type: 'shift',
+        name: shift.shiftTitle,
+        details: `${shift.startAt} - ${shift.endAt}; Department ID: ${String(shift.department)}`,
+        deletedAt: shift.deletedAt ?? null
       }))
   ]
 
@@ -110,6 +197,26 @@ export const restoreRecycleBinItemService = async (
         .setOptions({ includeDeleted: true })
     case 'user':
       return User.findOneAndUpdate(filter, update, { new: true })
+    case 'departmentAssign':
+      return DepartmentAssign.findOneAndUpdate(filter, update, { new: true })
+        .setOptions({ includeDeleted: true })
+    case 'holiday':
+      return Holiday.findOneAndUpdate(filter, update, { new: true })
+        .setOptions({ includeDeleted: true })
+    case 'role': {
+      const existingRole = await Role.findOne(filter).setOptions({ includeDeleted: true })
+      if (!existingRole) return null
+      if (isSystemRoleName(existingRole.name)) {
+        throw new ApiError(403, 'System roles cannot be restored.')
+      }
+      const restoredRole = await Role.findOneAndUpdate(filter, update, { new: true })
+        .setOptions({ includeDeleted: true })
+      if (restoredRole) invalidateRoleAuthorizationCache()
+      return restoredRole
+    }
+    case 'shift':
+      return Shift.findOneAndUpdate(filter, update, { new: true })
+        .setOptions({ includeDeleted: true })
   }
 }
 
@@ -129,12 +236,33 @@ export const permanentDeleteRecycleBinItemService = async (
       const deletedUser = await User.findOne(filter)
         .lean<{ _id: mongoose.Types.ObjectId }>()
       if (!deletedUser) return null
-      const userIds = { $in: [String(deletedUser._id), deletedUser._id] }
+      const userId = String(deletedUser._id)
+      const userIds = { $in: [userId, new ObjectId(userId)] }
       await Promise.all([
         authMongoClient.db().collection('account').deleteMany({ userId: userIds }),
         authMongoClient.db().collection('session').deleteMany({ userId: userIds })
       ])
       return User.findOneAndDelete(filter)
     }
+    case 'departmentAssign':
+      return DepartmentAssign.findOneAndDelete(filter)
+        .setOptions({ includeDeleted: true })
+    case 'holiday':
+      return Holiday.findOneAndDelete(filter)
+        .setOptions({ includeDeleted: true })
+    case 'role': {
+      const existingRole = await Role.findOne(filter).setOptions({ includeDeleted: true })
+      if (!existingRole) return null
+      if (isSystemRoleName(existingRole.name)) {
+        throw new ApiError(403, 'System roles cannot be permanently deleted.')
+      }
+      const deletedRole = await Role.findOneAndDelete(filter)
+        .setOptions({ includeDeleted: true })
+      if (deletedRole) invalidateRoleAuthorizationCache()
+      return deletedRole
+    }
+    case 'shift':
+      return Shift.findOneAndDelete(filter)
+        .setOptions({ includeDeleted: true })
   }
 }

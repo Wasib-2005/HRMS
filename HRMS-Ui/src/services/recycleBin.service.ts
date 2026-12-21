@@ -1,7 +1,15 @@
 import apiClient from "./api.client";
 import { ApiResponse } from "@/types/api.types";
 
-export type RecycleBinEntityType = "department" | "asset" | "assetAssign" | "user";
+export type RecycleBinEntityType =
+  | "department"
+  | "asset"
+  | "assetAssign"
+  | "departmentAssign"
+  | "holiday"
+  | "role"
+  | "shift"
+  | "user";
 
 export interface RecycleBinItem {
   id: string;

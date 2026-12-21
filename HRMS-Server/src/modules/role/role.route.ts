@@ -47,7 +47,7 @@ router.get(
 router.post(
   '/',
   verifyUser,
-  requireRoles('Admin'),
+  requireRoles('admin'),
   verifyPermissions(['createRole']),
   createRoleController
 )
@@ -55,7 +55,7 @@ router.post(
 router.put(
   '/:id',
   verifyUser,
-  requireRoles('Admin'),
+  requireRoles('admin'),
   verifyPermissions(['updateRole']),
   updateRoleController
 )
@@ -63,7 +63,7 @@ router.put(
 router.delete(
   '/:id',
   verifyUser,
-  requireRoles('Admin'),
+  requireRoles('admin'),
   verifyPermissions(['deleteRole']),
   deleteRoleController
 )
@@ -71,7 +71,7 @@ router.delete(
 router.patch(
   '/:id/restore',
   verifyUser,
-  requireRoles('Admin'),
+  requireRoles('admin'),
   verifyPermissions(['restoreRole']),
   restoreRoleController
 )

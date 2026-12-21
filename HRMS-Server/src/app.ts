@@ -26,7 +26,7 @@ app.set('query parser', 'simple')
 
 app.use(helmet({
   contentSecurityPolicy: false,
-  hsts: envConfig.isProduction
+  hsts: envConfig.isSecure
     ? { maxAge: 31536000, includeSubDomains: true }
     : false
 }))

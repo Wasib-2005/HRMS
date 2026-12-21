@@ -126,7 +126,7 @@ export default function Topbar() {
   };
 
   const displayName = user?.name || "User";
-  const displayRole = role || "Employee";
+  const displayRole = role || "employee";
   const initials = getInitials(user?.name, user?.email);
   const query = searchQuery.trim().toLowerCase();
   const roleNavigation = role && role in ROLE_OVERVIEW_MENUS

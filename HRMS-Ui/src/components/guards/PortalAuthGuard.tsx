@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { getMe } from "@/lib/auth";
+import { getMe, signOut } from "@/lib/auth";
+import { ApiError } from "@/services/api.client";
 import type { AppRole } from "@/types/auth.types";
 
 const routeAccessRules: Array<{
@@ -16,12 +17,12 @@ const routeAccessRules: Array<{
   { path: "/assets", permission: "readAssetList" },
   { path: "/holidays", permission: "readHolidayList" },
   { path: "/shifts", permission: "readShift" },
-  { path: "/review-queue", roles: ["Admin", "HR"] },
-  { path: "/offboarding", roles: ["Admin", "HR"] },
-  { path: "/reports", roles: ["Admin", "HR"] },
-  { path: "/admin/recycle-bin", roles: ["Admin"] },
-  { path: "/audit-log", roles: ["Admin"] },
-  { path: "/system-settings", roles: ["Admin"] },
+  { path: "/review-queue", roles: ["admin", "hr"] },
+  { path: "/offboarding", roles: ["admin", "hr"] },
+  { path: "/reports", roles: ["admin", "hr"] },
+  { path: "/admin/recycle-bin", roles: ["admin"] },
+  { path: "/audit-log", roles: ["admin"] },
+  { path: "/system-settings", roles: ["admin"] },
 ];
 
 export default function PortalAuthGuard({
@@ -30,6 +31,21 @@ export default function PortalAuthGuard({
   const router = useRouter();
   const pathname = usePathname();
   const [isChecking, setIsChecking] = useState(true);
+  const [accessDeniedMessage, setAccessDeniedMessage] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+
+  const handleLogout = async () => {
+    setLogoutError("");
+    try {
+      await signOut();
+      router.replace("/login");
+      router.refresh();
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error ? error.message : "Unable to log out. Please try again.",
+      );
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -49,7 +65,7 @@ export default function PortalAuthGuard({
           return;
         }
 
-        const role = session.user.role || "Employee";
+        const role = (session.user.role || "employee").trim().toLowerCase();
         const rule = routeAccessRules.find(({ path }) =>
           pathname === path || pathname.startsWith(`${path}/`)
         );
@@ -57,14 +73,18 @@ export default function PortalAuthGuard({
           rule &&
           (rule.roles && !rule.roles.includes(role as AppRole) ||
             rule.permission &&
-              role !== "Admin" &&
+              role !== "admin" &&
               !session.user.permissions?.[rule.permission])
         ) {
           router.replace("/dashboard");
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (active) {
+          if (error instanceof ApiError && error.code === "ACCOUNT_ACCESS_REVOKED") {
+            setAccessDeniedMessage(error.message);
+            return;
+          }
           router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
         }
       })
@@ -78,6 +98,27 @@ export default function PortalAuthGuard({
       active = false;
     };
   }, [pathname, router]);
+
+  if (accessDeniedMessage) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900">Access unavailable</h1>
+          <p className="mt-3 text-sm text-slate-600">{accessDeniedMessage}</p>
+          {logoutError && (
+            <p role="alert" className="mt-4 text-sm text-red-700">{logoutError}</p>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="mt-6 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700"
+          >
+            Log out
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   if (isChecking) {
     return (

@@ -32,6 +32,19 @@ export function getEmployeeColumns({
 }: EmployeeRowProps): Column<EmployeeRecord>[] {
   return [
     {
+      header: t("ID"),
+      accessorKey: "shortId",
+      cell: (row) => {
+        const displayId =
+          row.shortId || (row._id ? row._id.slice(-6).toUpperCase() : "-");
+        return (
+          <span className="inline-flex items-center font-mono text-xs font-semibold tracking-wider bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200">
+            #{displayId}
+          </span>
+        );
+      },
+    },
+    {
       header: t("Employee"),
       cell: (row) => (
         <div className="flex items-center gap-3">
@@ -51,16 +64,46 @@ export function getEmployeeColumns({
       header: t("Role"),
       accessorKey: "role",
       cell: (row) => {
-        const role = row.role || "Employee";
+        const role = row.role?.toLowerCase() || "employee";
+        const roleStatus = row.roleStatus?.toLowerCase() || "active";
         let color = "bg-slate-50 text-slate-700 border-slate-200";
-        if (role === "Admin") color = "bg-purple-50 text-purple-700 border-purple-200";
-        if (role === "HR") color = "bg-indigo-50 text-indigo-700 border-indigo-200";
-        if (role === "Employee") color = "bg-sky-50 text-sky-700 border-sky-200";
+        if (roleStatus === "deleted") {
+          color = "bg-rose-50 text-rose-700 border-rose-200";
+        } else if (roleStatus === "disabled" || roleStatus === "inactive") {
+          color = "bg-amber-50 text-amber-700 border-amber-200";
+        } else {
+          if (role === "admin") color = "bg-purple-50 text-purple-700 border-purple-200";
+          if (role === "hr") color = "bg-indigo-50 text-indigo-700 border-indigo-200";
+          if (role === "employee") color = "bg-sky-50 text-sky-700 border-sky-200";
+        }
+
+        const statusSuffix =
+          roleStatus === "deleted"
+            ? ` (${t("deleted")})`
+            : roleStatus === "disabled" || roleStatus === "inactive"
+              ? ` (${t("disabled")})`
+              : "";
 
         return (
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${color}`}>
+          <span
+            title={
+              roleStatus === "deleted"
+                ? t("This role has been deleted")
+                : roleStatus === "disabled" || roleStatus === "inactive"
+                  ? t("This role is disabled")
+                  : undefined
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${color}`}
+          >
             <LuShieldCheck className="text-[11px]" />
-            {role}
+            <span className={roleStatus === "deleted" ? "line-through" : undefined}>
+              {role}
+            </span>
+            {statusSuffix && (
+              <span className="text-[10px] font-semibold opacity-80">
+                {statusSuffix}
+              </span>
+            )}
           </span>
         );
       },

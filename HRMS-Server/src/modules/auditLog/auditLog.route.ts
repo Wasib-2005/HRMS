@@ -5,8 +5,8 @@ import { requireRoles } from '../../middlewares/requireRoles.middleware.js'
 
 const router = Router()
 
-router.get('/', verifyUser, requireRoles('Admin'), auditLogController.getAuditLogs)
-router.get('/:id', verifyUser, requireRoles('Admin'), auditLogController.getAuditLogById)
+router.get('/', verifyUser, requireRoles('admin'), auditLogController.getAuditLogs)
+router.get('/:id', verifyUser, requireRoles('admin'), auditLogController.getAuditLogById)
 
 export const auditLogRoutes = router
 export default router

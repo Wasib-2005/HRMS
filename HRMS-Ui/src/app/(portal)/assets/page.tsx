@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function AssetsPage() {
   return (
-    <RoleGuard allowedRoles={["Admin", "HR"]}>
+    <RoleGuard allowedRoles={["admin", "hr"]}>
       <AssetTable myAssetsOnly={false} />
     </RoleGuard>
   );

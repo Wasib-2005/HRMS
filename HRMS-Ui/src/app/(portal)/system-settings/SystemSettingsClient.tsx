@@ -67,7 +67,7 @@ export default function SystemSettingsPage() {
     } catch {
       setMessage({
         type: "error",
-        text: "Failed to update system settings. Admin access is required.",
+        text: "Failed to update system settings. admin access is required.",
       });
     } finally {
       setSaving(false);

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function TasksPage() {
   return (
-    <RoleGuard allowedRoles={["Employee"]}>
+    <RoleGuard allowedRoles={["employee"]}>
       <TaskListView />
     </RoleGuard>
   );

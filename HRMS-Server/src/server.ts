@@ -2,6 +2,7 @@ import './config/loadEnv.js'
 
 import { app } from './app.js'
 import { envConfig, connectMongoDB, logger } from './config/index.js'
+import { backfillMissingUserShortIds } from './modules/auth/user.model.js'
 
 // Log reload/start event for tsx watch
 console.log('Server is starting / reloading...')
@@ -14,11 +15,13 @@ if (envConfig.nodeEnv === 'development') {
 const PORT = envConfig.port
 
 // Initialize Database Connection
-connectMongoDB().catch(() => {
-  logger.error({
-    message: 'Database connection error'
+connectMongoDB()
+  .then(() => backfillMissingUserShortIds())
+  .catch(() => {
+    logger.error({
+      message: 'Database connection error'
+    })
   })
-})
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`)

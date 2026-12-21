@@ -130,6 +130,8 @@ export default function AuditLogViewer() {
             <option value="EMPLOYEE_TRANSFERRED">EMPLOYEE_TRANSFERRED</option>
             <option value="ROLE_CREATED">ROLE_CREATED</option>
             <option value="DEPARTMENT_CREATED">DEPARTMENT_CREATED</option>
+            <option value="SIGN_IN_SUCCESS">SIGN_IN_SUCCESS</option>
+            <option value="SIGN_IN_FAILURE">SIGN_IN_FAILURE</option>
           </select>
 
           {/* Resource Filter */}
@@ -171,7 +173,7 @@ export default function AuditLogViewer() {
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   <th className="py-3.5 px-5">{t("Timestamp")}</th>
-                  <th className="py-3.5 px-5">{t("Administrator")}</th>
+                  <th className="py-3.5 px-5">{t("Actor")}</th>
                   <th className="py-3.5 px-5">{t("Action")}</th>
                   <th className="py-3.5 px-5">{t("Resource")}</th>
                   <th className="py-3.5 px-5 text-right">{t("Details")}</th>
@@ -191,7 +193,7 @@ export default function AuditLogViewer() {
                         <div>
                           <p className="font-semibold text-slate-800">{log.actorEmail}</p>
                           <span className="text-[10px] text-slate-400 font-medium">
-                            {t("Role")}: {log.actorRole || t("Admin")}
+                            {t("Role")}: {log.actorRole?.toLowerCase() || t("admin")}
                           </span>
                         </div>
                       </div>

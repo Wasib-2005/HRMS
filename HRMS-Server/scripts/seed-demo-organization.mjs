@@ -161,7 +161,7 @@ try {
   }
 
   const admin = await db.collection('user').findOne(
-    { role: 'Admin', status: 'active', isDeleted: { $ne: true } },
+    { role: /^admin$/i, status: 'active', isDeleted: { $ne: true } },
     { projection: { _id: 1 } }
   )
   if (!admin) {

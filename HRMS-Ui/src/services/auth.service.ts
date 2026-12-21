@@ -3,7 +3,11 @@ import { AuthSession } from "@/types/auth.types";
 
 export const authService = {
   signIn: (email: string, password: string) =>
-    apiClient.post<AuthSession>("/auth/sign-in/email", { email, password }),
+    apiClient.post<AuthSession>(
+      "/auth/sign-in/email",
+      { email, password },
+      { headers: { "X-HRMS-Login-Email": email } },
+    ),
 
   signOut: () =>
     apiClient.post<{ success: boolean }>("/auth/sign-out"),

@@ -13,7 +13,8 @@ const allPermissions = [
   'readAssetList', 'assignAsset', 'createAsset', 'readAsset', 'updateAsset', 'deleteAsset', 'restoreAsset',
   'readHolidayList', 'readHoliday', 'createHoliday', 'updateHoliday', 'deleteHoliday', 'restoreHoliday',
   'assignDepartment', 'transferDepartment', 'readDepartmentAssignList', 'readDepartmentAssign', 'updateDepartmentAssign', 'deleteDepartmentAssign', 'restoreDepartmentAssign',
-  'readShift', 'createShift', 'updateShift', 'deleteShift', 'restoreShift'
+  'readShift', 'createShift', 'updateShift', 'deleteShift', 'restoreShift',
+  'manageLeaveBalance'
 ];
 
 const hrPermissions = [
@@ -41,23 +42,23 @@ async function syncSystemRoles() {
   console.log('--- Cleaning up non-standard roles ---');
   // Mark old Super Admin as deleted
   await db.collection('roles').updateMany(
-    { name: { $nin: ['Admin', 'HR', 'Employee'] } },
+    { name: { $nin: ['admin', 'hr', 'employee', 'Admin', 'HR', 'Employee'] } },
     { $set: { isDeleted: true, deletedAt: new Date() } }
   );
 
   const systemRoles = [
     {
-      name: 'Admin',
+      name: 'admin',
       description: 'System Administrator with full management and configuration permissions',
       perms: allPermissions
     },
     {
-      name: 'HR',
+      name: 'hr',
       description: 'Human Resources management, employee directory, and operations',
       perms: hrPermissions
     },
     {
-      name: 'Employee',
+      name: 'employee',
       description: 'Standard staff member self-service portal access',
       perms: employeePermissions
     }
@@ -66,15 +67,24 @@ async function syncSystemRoles() {
   const roleMap = {};
 
   for (const roleDef of systemRoles) {
-    const existing = await db.collection('roles').findOne({ name: roleDef.name });
+    const existing = await db.collection('roles').findOne({
+      name: new RegExp(`^${roleDef.name}$`, 'i')
+    });
     const now = new Date();
     const permissionsObj = Object.fromEntries(roleDef.perms.map(p => [p, true]));
 
     if (existing) {
+      if (roleDef.name === 'admin') {
+        roleMap[roleDef.name] = existing._id;
+        console.log(`Preserved locked admin role [${existing.name}] -> ${existing._id}`);
+        continue;
+      }
+
       await db.collection('roles').updateOne(
         { _id: existing._id },
         {
           $set: {
+            name: roleDef.name,
             description: roleDef.description,
             status: 'active',
             permissions: permissionsObj,
@@ -104,8 +114,8 @@ async function syncSystemRoles() {
 
   // Ensure any other users in DB have a valid role fallback
   await db.collection('user').updateMany(
-    { role: { $nin: ['Admin', 'HR', 'Employee'] } },
-    { $set: { role: 'Employee', roleName: 'Employee', roleId: roleMap['Employee'] } }
+    { role: { $nin: ['admin', 'hr', 'employee', 'Admin', 'HR', 'Employee'] } },
+    { $set: { role: 'employee', roleName: 'employee', roleId: roleMap.employee } }
   );
 
   console.log('\nFinal Roles in DB:');
@@ -117,7 +127,7 @@ async function syncSystemRoles() {
   allUsers.forEach(u => console.log(` * ${u.email} | Name: ${u.name} | Role: ${u.role}`));
 
   await client.close();
-  console.log('\nSystem roles successfully synchronized to 3 types: Admin, HR, Employee!');
+  console.log('\nSystem roles successfully synchronized to 3 types: admin, hr, employee!');
 }
 
 syncSystemRoles().catch(err => {

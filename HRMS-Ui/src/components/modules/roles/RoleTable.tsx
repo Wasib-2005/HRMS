@@ -15,7 +15,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { PermissionKey } from "@/types/role.types";
 import { useInfiniteData } from "@/hooks/useInfiniteData";
 
-const SYSTEM_ROLES = new Set(["Admin", "HR", "Employee"]);
+const SYSTEM_ROLES = new Set(["admin", "hr", "employee"]);
+
+const isAdminRole = (roleName?: string) => roleName?.trim().toLowerCase() === "admin";
+const isSystemRole = (roleName: string) => SYSTEM_ROLES.has(roleName.trim().toLowerCase());
 
 export default function RoleTable() {
   const { t, language } = useLanguage();
@@ -66,7 +69,7 @@ export default function RoleTable() {
         <div>
           <span className="font-semibold text-slate-900 flex items-center gap-2">
             <FaKey className="text-amber-500 text-xs" />
-            {row.name}
+            {row.name.toLowerCase()}
           </span>
           {row.description && <p className="text-xs text-slate-500">{row.description}</p>}
         </div>
@@ -109,7 +112,7 @@ export default function RoleTable() {
                 {t("Edit")}
               </button>
             </Can>
-            {!SYSTEM_ROLES.has(row.name) && (
+            {!isSystemRole(row.name) && (
             <Can permission="deleteRole">
               <button
                 type="button"
@@ -162,8 +165,9 @@ export default function RoleTable() {
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {permissions.map((permission) => {
+              const isAdmin = isAdminRole(roleName);
               const isRequired =
-                roleName === "Admin" &&
+                isAdmin &&
                 requiredAdminPermissions.includes(permission);
               return (
                 <label
@@ -174,8 +178,8 @@ export default function RoleTable() {
                 >
                   <input
                     type="checkbox"
-                    checked={isRequired || Boolean(values[permission])}
-                    disabled={isRequired}
+                    checked={isAdmin || isRequired || Boolean(values[permission])}
+                    disabled={isAdmin || isRequired}
                     onChange={(event) =>
                       setValues((previous) => ({
                         ...previous,
@@ -209,13 +213,13 @@ export default function RoleTable() {
     try {
       const savedRoleName = editingRole.name;
       await roleService.update(editingRole._id, {
-        ...(SYSTEM_ROLES.has(editingRole.name) ? {} : { name: editName.trim() }),
+        ...(isSystemRole(editingRole.name) ? {} : { name: editName.trim() }),
         description: editDescription.trim(),
-        ...(SYSTEM_ROLES.has(editingRole.name) ? {} : { status: editStatus }),
-        permissions: editPermissions,
+        ...(isSystemRole(editingRole.name) ? {} : { status: editStatus }),
+        ...(!isAdminRole(editingRole.name) ? { permissions: editPermissions } : {}),
       });
       setEditingRole(null);
-      if (savedRoleName === currentRole) {
+      if (savedRoleName.toLowerCase() === currentRole?.toLowerCase()) {
         await refresh();
         window.location.reload();
         return;
@@ -265,7 +269,7 @@ export default function RoleTable() {
           <h2 className="text-xl font-bold text-slate-900">{t("Roles & Permissions")}</h2>
           <p className="text-xs text-slate-500">{t("Configure role-based access control and system rights")}</p>
           <p className="mt-1 text-xs text-slate-500">
-            {t("System role names cannot be changed or deleted. Admin role-management permissions stay enabled to prevent lockout.")}
+            {t("System role names cannot be changed or deleted. admin role-management permissions stay enabled to prevent lockout.")}
           </p>
         </div>
 
@@ -309,9 +313,9 @@ export default function RoleTable() {
             <h3 className="text-base font-bold text-slate-900">
               {t("Edit Permissions")} — {editingRole.name}
             </h3>
-            {editingRole.name === "Admin" && (
+            {isAdminRole(editingRole.name) && (
               <p className="text-xs text-slate-600">
-                {t("Admin keeps the permissions required to manage roles so access cannot be locked out.")}
+                {t("The admin role has all permissions enabled and locked.")}
               </p>
             )}
             {editError && (
@@ -328,7 +332,7 @@ export default function RoleTable() {
                     required
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    disabled={SYSTEM_ROLES.has(editingRole.name)}
+                    disabled={isSystemRole(editingRole.name)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                   />
                 </div>
@@ -345,7 +349,7 @@ export default function RoleTable() {
                   <label className="block text-xs font-medium text-slate-700 mb-1">{t("Status")}</label>
                   <select
                     value={editStatus}
-                    disabled={SYSTEM_ROLES.has(editingRole.name)}
+                    disabled={isSystemRole(editingRole.name)}
                     onChange={(e) =>
                       setEditStatus(e.target.value as "active" | "inactive" | "disabled")
                     }
@@ -440,7 +444,7 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
   const [loading, setLoading] = useState(true);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeRecord | null>(null);
-  const [selectedRole, setSelectedRole] = useState("Employee");
+  const [selectedRole, setSelectedRole] = useState("employee");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -464,7 +468,7 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
   const openRoleModal = (employee: EmployeeRecord) => {
     setError("");
     setSelectedEmployee(employee);
-    setSelectedRole(employee.role || "Employee");
+    setSelectedRole(employee.role?.toLowerCase() || "employee");
     setIsAssignOpen(true);
   };
 
@@ -507,7 +511,7 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
       header: t("Current Role"),
       cell: (row) => (
         <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700">
-          {row.role || "Employee"}
+          {row.role?.toLowerCase() || "employee"}
         </span>
       ),
     },
@@ -538,14 +542,14 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
   ];
 
   const availableRoles = [
-    "Admin",
-    "HR",
-    "Employee",
+    "admin",
+    "hr",
+    "employee",
     ...roles
       .filter(
         (role) =>
           role.status === "active" &&
-          !["Admin", "HR", "Employee"].includes(role.name),
+          !["admin", "hr", "employee"].includes(role.name.toLowerCase()),
       )
       .map((role) => role.name),
   ];
