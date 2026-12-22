@@ -12,7 +12,8 @@ import Badge from "@/components/ui/Badge";
 import Can from "@/components/guards/Can";
 import { FaPlus, FaClock } from "react-icons/fa6";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import { useClientPagination } from "@/hooks/useClientPagination";
 
 const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -27,17 +28,19 @@ export default function ShiftTable({ myShiftOnly = false }: ShiftTableProps) {
 
   const fetchShifts = useCallback(async (page: number, limit: number) => {
     const response = await shiftService.getAll(page, limit);
-    return response.data || [];
+    return response;
   }, []);
   const {
     data: shifts,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload: loadShifts,
-    loadMore,
-  } = useInfiniteData(fetchShifts);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchShifts);
 
   const columns: Column<ShiftInterface>[] = [
     {
@@ -212,13 +215,16 @@ export default function ShiftTable({ myShiftOnly = false }: ShiftTableProps) {
       <DataTable
         columns={columns}
         data={shifts}
+        tableMaxHeight={myShiftOnly ? undefined : "42vh"}
         isLoading={loading}
         emptyMessage={t("No shifts configured.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={loadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={loadError}
+        onRetry={loadShifts}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
       {!myShiftOnly && <ShiftAssignmentsSection shifts={shifts} />}
 
@@ -342,6 +348,7 @@ function ShiftAssignmentsSection({ shifts }: { shifts: ShiftInterface[] }) {
   const [selectedShift, setSelectedShift] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const pagination = useClientPagination(employees);
 
   const loadEmployees = async () => {
     setLoading(true);
@@ -466,9 +473,15 @@ function ShiftAssignmentsSection({ shifts }: { shifts: ShiftInterface[] }) {
       )}
       <DataTable
         columns={columns}
-        data={employees}
+        data={pagination.data}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No employees found.")}
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        totalPages={pagination.totalPages}
+        onPageChange={pagination.goToPage}
+        onPageSizeChange={pagination.setPageSize}
       />
 
       {isAssignOpen && (

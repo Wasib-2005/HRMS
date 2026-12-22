@@ -5,7 +5,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { LuDownload, LuFileText, LuSend, LuShieldCheck, LuX } from "react-icons/lu";
 import { payslipService, PayslipRecord } from "@/services/payslip.service";
 import { useLanguage } from "@/context/LanguageContext";
-import { INFINITE_PAGE_SIZE, useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unable to load payroll data.";
@@ -30,17 +32,19 @@ export default function EmployeePayslipView() {
 
   const fetchPayslipPage = useCallback(async (page: number, limit: number) => {
     const response = await payslipService.getMyPayslips(page, limit);
-    return response.data ?? [];
+    return response;
   }, []);
   const {
     data: payslips,
     loading: isLoading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload,
-    loadMore,
-  } = useInfiniteData<PayslipRecord>(fetchPayslipPage);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData<PayslipRecord>(fetchPayslipPage);
 
   const selectedPeriod =
     selectedPeriodOverride &&
@@ -49,6 +53,7 @@ export default function EmployeePayslipView() {
       : payslips[0]?.periodKey || "";
 
   const currentPay = payslips.find((payslip) => payslip.periodKey === selectedPeriod);
+  const changesPagination = useClientPagination(currentPay?.changes ?? []);
   const employeeFullName = user?.name || currentPay?.employeeName || "";
 
   const handleDownload = async (type: "full" | "redacted") => {
@@ -152,7 +157,10 @@ export default function EmployeePayslipView() {
           {t("Statement period")}
           <select
             value={currentPay.periodKey}
-            onChange={(event) => setSelectedPeriodOverride(event.target.value)}
+            onChange={(event) => {
+              changesPagination.resetPage();
+              setSelectedPeriodOverride(event.target.value);
+            }}
             className="mt-1 block min-w-48 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
           >
             {payslips.map((payslip) => (
@@ -163,19 +171,6 @@ export default function EmployeePayslipView() {
           </select>
         </label>
       </header>
-      {hasMore && (
-        <div className="text-right">
-          <button
-            type="button"
-            disabled={loadingMore}
-            onClick={() => void loadMore()}
-            className="text-sm font-medium text-sky-700 disabled:opacity-50"
-          >
-            {loadingMore ? t("Loading...") : t(`Load ${INFINITE_PAGE_SIZE} more`)}
-          </button>
-        </div>
-      )}
-
       {actionError && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {t(actionError)}
@@ -261,27 +256,36 @@ export default function EmployeePayslipView() {
             <p className="mt-2 text-sm text-slate-600">{currentPay.whatChangedSummary}</p>
           )}
           {currentPay.changes?.length > 0 && (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 text-xs text-slate-500">
-                  <tr>
-                    <th className="py-2">{t("Pay item")}</th>
-                    <th className="py-2 text-right">{t("Previous")}</th>
-                    <th className="py-2 text-right">{currentPay.periodLabel}</th>
-                    <th className="py-2 text-right">{t("Effect")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {currentPay.changes.map((change, index) => (
-                    <tr key={`${change.item}-${index}`} className="border-b border-slate-100">
-                      <td className="py-2 text-slate-700">{change.item}</td>
-                      <td className="py-2 text-right text-slate-600">{change.prevAmount}</td>
-                      <td className="py-2 text-right font-medium text-slate-900">{change.currAmount}</td>
-                      <td className="py-2 text-right text-slate-600">{change.effectText}</td>
+            <div className="mt-4">
+              <div className="overflow-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-100 text-xs text-slate-500">
+                    <tr>
+                      <th className="py-2">{t("Pay item")}</th>
+                      <th className="py-2 text-right">{t("Previous")}</th>
+                      <th className="py-2 text-right">{currentPay.periodLabel}</th>
+                      <th className="py-2 text-right">{t("Effect")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {changesPagination.data.map((change, index) => (
+                      <tr key={`${change.item}-${index}`} className="border-b border-slate-100">
+                        <td className="py-2 text-slate-700">{change.item}</td>
+                        <td className="py-2 text-right text-slate-600">{change.prevAmount}</td>
+                        <td className="py-2 text-right font-medium text-slate-900">{change.currAmount}</td>
+                        <td className="py-2 text-right text-slate-600">{change.effectText}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationControls
+                page={changesPagination.page}
+                pageSize={changesPagination.pageSize}
+                totalPages={changesPagination.totalPages}
+                onPageChange={changesPagination.goToPage}
+                onPageSizeChange={changesPagination.setPageSize}
+              />
             </div>
           )}
           {(currentPay.formulaNote1 || currentPay.formulaNote2) && (
@@ -381,6 +385,16 @@ export default function EmployeePayslipView() {
           </div>
         </div>
       )}
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        isLoading={isLoading}
+        hasError={Boolean(loadError)}
+        onRetry={reload}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   );
 }

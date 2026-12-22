@@ -26,7 +26,8 @@ import {
   parseDateOnly,
 } from "@/utils/workSchedule";
 import { useLanguage } from "@/context/LanguageContext";
-import { INFINITE_PAGE_SIZE } from "@/hooks/useInfiniteData";
+import { DEFAULT_PAGE_SIZE } from "@/hooks/usePaginatedData";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 export default function EmployeeLeaveRequestView() {
   const { t, language } = useLanguage();
@@ -56,9 +57,10 @@ export default function EmployeeLeaveRequestView() {
   const [myRequests, setMyRequests] = useState<LeaveRequestRecord[]>([]);
   const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [historyTotalPages, setHistoryTotalPages] = useState<number | null>(null);
   const [historyError, setHistoryError] = useState("");
 
   // Form states
@@ -158,19 +160,41 @@ export default function EmployeeLeaveRequestView() {
     };
   }, [user?.id]);
 
-  const loadHistory = useCallback(async () => {
+  const loadHistoryPage = useCallback(async (
+    requestedPage: number,
+    requestedPageSize: number,
+    openModal = false,
+  ) => {
     setIsLoadingHistory(true);
     setHistoryError("");
-    setShowHistoryModal(true);
+    if (openModal) setShowHistoryModal(true);
     try {
-      const res = await leaveService.getMyRequests(1, INFINITE_PAGE_SIZE);
-      if (res?.data) {
-        setMyRequests(res.data);
-        setHistoryPage(1);
-        setHistoryHasMore(res.data.length === INFINITE_PAGE_SIZE);
-      } else {
-        setMyRequests([]);
+      const response = await leaveService.getMyRequests(requestedPage, requestedPageSize);
+      const pageData = response.data ?? [];
+      const reportedTotalPages = response.pagination?.pages ??
+        (typeof response.pagination?.total === "number"
+          ? Math.ceil(response.pagination.total / requestedPageSize)
+          : undefined);
+      const knownTotalPages = reportedTotalPages === undefined
+        ? undefined
+        : Math.max(1, reportedTotalPages);
+
+      if (pageData.length === 0 && requestedPage > 1 && knownTotalPages === undefined) {
+        setHistoryTotalPages(requestedPage - 1);
         setHistoryHasMore(false);
+      } else {
+        setMyRequests(pageData);
+        setHistoryPage(requestedPage);
+        setHistoryPageSize(requestedPageSize);
+        setHistoryTotalPages(
+          knownTotalPages ??
+            (pageData.length < requestedPageSize ? requestedPage : null),
+        );
+        setHistoryHasMore(
+          knownTotalPages !== undefined
+            ? requestedPage < knownTotalPages
+            : pageData.length === requestedPageSize,
+        );
       }
     } catch (error: unknown) {
       setHistoryError(error instanceof Error ? error.message : "Unable to load leave requests.");
@@ -179,32 +203,14 @@ export default function EmployeeLeaveRequestView() {
     }
   }, []);
 
-  const loadMoreHistory = async () => {
-    if (isLoadingMoreHistory || !historyHasMore) return;
-    setIsLoadingMoreHistory(true);
-    setHistoryError("");
-    try {
-      const nextPage = historyPage + 1;
-      const response = await leaveService.getMyRequests(nextPage, INFINITE_PAGE_SIZE);
-      const pageData = response.data ?? [];
-      setMyRequests((current) => [...current, ...pageData]);
-      setHistoryPage(nextPage);
-      setHistoryHasMore(pageData.length === INFINITE_PAGE_SIZE);
-    } catch (error: unknown) {
-      setHistoryError(error instanceof Error ? error.message : "Unable to load leave requests.");
-    } finally {
-      setIsLoadingMoreHistory(false);
-    }
-  };
-
   useEffect(() => {
     const requestId = new URLSearchParams(window.location.search).get("requestId");
     if (!requestId) return;
     void Promise.resolve().then(() => {
       setHighlightedRequestId(requestId);
-      void loadHistory();
+      void loadHistoryPage(1, DEFAULT_PAGE_SIZE, true);
     });
-  }, [loadHistory]);
+  }, [loadHistoryPage]);
 
   const selectedLeaveType = leavePolicy?.leaveTypes.find(
     (type) => type.id === leaveTypeId && type.active,
@@ -367,7 +373,7 @@ export default function EmployeeLeaveRequestView() {
 
         <button
           type="button"
-          onClick={loadHistory}
+          onClick={() => void loadHistoryPage(1, historyPageSize, true)}
           className="self-start sm:self-auto bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow-2xs transition cursor-pointer"
         >
           {t("My requests")}
@@ -954,18 +960,28 @@ export default function EmployeeLeaveRequestView() {
                     </div>
                   </div>
                 ))}
-                {historyHasMore && (
-                  <button
-                    type="button"
-                    disabled={isLoadingMoreHistory}
-                    onClick={() => void loadMoreHistory()}
-                    className="w-full py-3 text-center font-semibold text-sky-700 disabled:opacity-50"
-                  >
-                    {isLoadingMoreHistory ? t("Loading...") : t("Load more requests")}
-                  </button>
-                )}
               </div>
             )}
+
+            <PaginationControls
+              page={historyPage}
+              pageSize={historyPageSize}
+              totalPages={
+                historyTotalPages ??
+                (historyHasMore ? Math.max(historyPage + 1, 5) : historyPage)
+              }
+              isLoading={isLoadingHistory}
+              hasError={Boolean(historyError)}
+              onRetry={() =>
+                void loadHistoryPage(historyPage, historyPageSize)
+              }
+              onPageChange={(nextPage) =>
+                void loadHistoryPage(nextPage, historyPageSize)
+              }
+              onPageSizeChange={(nextPageSize) =>
+                void loadHistoryPage(1, nextPageSize)
+              }
+            />
 
             <div className="border-t border-slate-100 pt-3 flex justify-end">
               <button

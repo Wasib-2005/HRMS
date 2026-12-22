@@ -9,10 +9,12 @@ interface TaskContextType {
   activeCount: number;
   completedCount: number;
   isLoading: boolean;
-  hasMoreTasks: boolean;
-  isLoadingMoreTasks: boolean;
   error: string | null;
-  loadMoreTasks: () => Promise<void>;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  goToPage: (page: number) => Promise<void>;
+  setPageSize: (pageSize: number) => void;
   toggleTask: (id: string) => Promise<void>;
   addTask: (title: string, priority: TaskPriority, category: TaskCategory) => Promise<boolean>;
   deleteTask: (id: string) => Promise<void>;
@@ -24,10 +26,12 @@ const TaskContext = createContext<TaskContextType>({
   activeCount: 0,
   completedCount: 0,
   isLoading: true,
-  hasMoreTasks: false,
-  isLoadingMoreTasks: false,
   error: null,
-  loadMoreTasks: async () => {},
+  page: 1,
+  pageSize: 50,
+  totalPages: 1,
+  goToPage: async () => {},
+  setPageSize: () => {},
   toggleTask: async () => {},
   addTask: async () => false,
   deleteTask: async () => {},
@@ -49,43 +53,56 @@ function mapTask(task: TaskItem): TaskItem {
 export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMoreTasks, setIsLoadingMoreTasks] = useState(false);
-  const [hasMoreTasks, setHasMoreTasks] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [totalPages, setTotalPages] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCount, setActiveCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTasksFromBackend = useCallback(async (search = "") => {
+  const loadTasksFromBackend = useCallback(async (
+    search = "",
+    requestedPage = 1,
+    requestedPageSize = 50,
+  ) => {
     setIsLoading(true);
     setError(null);
     setSearchTerm(search);
     try {
-      const metricsPromise = search
+      const metricsPromise = search || requestedPage !== 1
         ? Promise.resolve(null)
         : taskService.getMetrics().catch((metricsError) => {
             setError(getErrorMessage(metricsError));
             return null;
           });
-      const res = await taskService.getTasks(1, search);
+      const res = await taskService.getTasks(requestedPage, search, requestedPageSize);
       const metrics = await metricsPromise;
       const taskData = Array.isArray(res?.data) ? res.data : [];
       setTasks(taskData.map(mapTask));
-      setPage(1);
+      setPage(requestedPage);
+      setPageSize(requestedPageSize);
       const total = res.pagination?.total ?? taskData.length;
-      setHasMoreTasks(total > taskData.length);
+      const reportedTotalPages = res.pagination?.pages ??
+        (typeof res.pagination?.total === "number"
+          ? Math.ceil(total / requestedPageSize)
+          : taskData.length === requestedPageSize
+            ? requestedPage + 1
+            : requestedPage);
+      setTotalPages(
+        Math.max(1, reportedTotalPages),
+      );
       if (metrics?.data) {
         setActiveCount(metrics.data.active);
         setCompletedCount(metrics.data.completed);
-      } else if (!search) {
+      } else if (!search && requestedPage === 1) {
         const completed = taskData.filter((task) => task.isCompleted).length;
         setCompletedCount(completed);
         setActiveCount(taskData.length - completed);
       }
     } catch (loadError) {
       setTasks([]);
-      setHasMoreTasks(false);
+      setTotalPages(1);
       setError(getErrorMessage(loadError));
     } finally {
       setIsLoading(false);
@@ -93,32 +110,33 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadTasksFromBackend());
+    void Promise.resolve().then(() => loadTasksFromBackend("", 1, 50));
   }, [loadTasksFromBackend]);
 
-  const loadMoreTasks = useCallback(async () => {
-    if (!hasMoreTasks || isLoadingMoreTasks) return;
-    const nextPage = page + 1;
-    setIsLoadingMoreTasks(true);
-    setError(null);
-    try {
-      const res = await taskService.getTasks(nextPage, searchTerm);
-      const taskData = Array.isArray(res?.data) ? res.data.map(mapTask) : [];
-      setTasks((current) => {
-        const existingIds = new Set(current.map((task) => task.id));
-        return [...current, ...taskData.filter((task) => !existingIds.has(task.id))];
-      });
-      setPage(nextPage);
-      const total = res.pagination?.total;
-      setHasMoreTasks(
-        typeof total === "number" ? nextPage * (res.pagination?.limit ?? 50) < total : taskData.length === 50
-      );
-    } catch (loadError) {
-      setError(getErrorMessage(loadError));
-    } finally {
-      setIsLoadingMoreTasks(false);
-    }
-  }, [hasMoreTasks, isLoadingMoreTasks, page, searchTerm]);
+  const goToPage = useCallback(
+    async (requestedPage: number) => {
+      const validPage = Math.max(1, Math.min(totalPages, Math.floor(requestedPage)));
+      if (validPage !== page || error) {
+        await loadTasksFromBackend(searchTerm, validPage, pageSize);
+      }
+    },
+    [error, loadTasksFromBackend, page, pageSize, searchTerm, totalPages],
+  );
+
+  const changePageSize = useCallback(
+    (nextPageSize: number) => {
+      const validPageSize = Math.max(1, Math.min(100, Math.floor(nextPageSize)));
+      if (validPageSize !== pageSize) {
+        void loadTasksFromBackend(searchTerm, 1, validPageSize);
+      }
+    },
+    [loadTasksFromBackend, pageSize, searchTerm],
+  );
+
+  const refreshTasks = useCallback(
+    (search = "") => loadTasksFromBackend(search, 1, pageSize),
+    [loadTasksFromBackend, pageSize],
+  );
 
   const toggleTask = async (id: string) => {
     setError(null);
@@ -172,7 +190,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           setActiveCount((count) => Math.max(0, count - 1));
         }
       }
-      await loadTasksFromBackend(searchTerm);
+      await loadTasksFromBackend(searchTerm, 1, pageSize);
     } catch (taskError) {
       setError(getErrorMessage(taskError));
     }
@@ -185,14 +203,16 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         activeCount,
         completedCount,
         isLoading,
-        hasMoreTasks,
-        isLoadingMoreTasks,
         error,
-        loadMoreTasks,
+        page,
+        pageSize,
+        totalPages,
+        goToPage,
+        setPageSize: changePageSize,
         toggleTask,
         addTask,
         deleteTask,
-        refreshTasks: loadTasksFromBackend,
+        refreshTasks,
       }}
     >
       {children}

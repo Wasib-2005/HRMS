@@ -14,6 +14,7 @@ import { TaskItem, TaskPriority, TaskCategory } from "@/types/task.types";
 import { useTasks } from "@/context/TaskContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useLocationSearch } from "@/hooks/useLocationSearch";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 export default function TaskListView() {
   const { t, language } = useLanguage();
@@ -26,10 +27,12 @@ export default function TaskListView() {
     activeCount,
     completedCount,
     isLoading,
-    hasMoreTasks,
-    isLoadingMoreTasks,
     error,
-    loadMoreTasks,
+    page,
+    pageSize,
+    totalPages,
+    goToPage,
+    setPageSize,
     refreshTasks,
     toggleTask,
     addTask,
@@ -485,18 +488,16 @@ export default function TaskListView() {
           </div>
         )}
 
-        {hasMoreTasks && (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => void loadMoreTasks()}
-              disabled={isLoadingMoreTasks}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {t(isLoadingMoreTasks ? "Loading tasks..." : "Load more tasks")}
-            </button>
-          </div>
-        )}
+        <PaginationControls
+          page={page}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          isLoading={isLoading}
+          hasError={Boolean(error)}
+          onRetry={() => void goToPage(page)}
+          onPageChange={(nextPage) => void goToPage(nextPage)}
+          onPageSizeChange={setPageSize}
+        />
 
         {/* 4. Bottom Note */}
         <div className="pt-4 border-t border-slate-100">

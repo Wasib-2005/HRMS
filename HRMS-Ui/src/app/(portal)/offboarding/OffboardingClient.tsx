@@ -7,7 +7,8 @@ import offboardingService, {
   OffboardingRecord,
 } from "@/services/offboarding.service";
 import { useLanguage } from "@/context/LanguageContext";
-import { INFINITE_PAGE_SIZE, useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 const CHECKLIST_LABELS: { key: keyof OffboardingChecklist; label: string }[] = [
   { key: "assetsReturned", label: "Assets Returned" },
@@ -23,17 +24,20 @@ export default function OffboardingPage() {
 
   const fetchRecordPage = useCallback(async (page: number, limit: number) => {
     const response = await offboardingService.getAll(page, limit);
-    return response.data ?? [];
+    return response;
   }, []);
   const {
     data: records,
     setData: setRecords,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
-    loadMore,
-  } = useInfiniteData<OffboardingRecord>(fetchRecordPage);
+    reload,
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData<OffboardingRecord>(fetchRecordPage);
 
   const toggleChecklistItem = async (
     record: OffboardingRecord,
@@ -147,18 +151,16 @@ export default function OffboardingPage() {
             })}
           </div>
         )}
-        {hasMore && !loading && (
-          <div className="text-center">
-            <button
-              type="button"
-              disabled={loadingMore}
-              onClick={() => void loadMore()}
-              className="text-sm font-medium text-sky-700 disabled:opacity-50"
-            >
-              {loadingMore ? t("Loading...") : t(`Load ${INFINITE_PAGE_SIZE} more`)}
-            </button>
-          </div>
-        )}
+        <PaginationControls
+          page={page}
+          pageSize={pageSize}
+          totalPages={displayTotalPages}
+          isLoading={loading}
+          hasError={Boolean(loadError)}
+          onRetry={reload}
+          onPageChange={goToPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
     </>
   );

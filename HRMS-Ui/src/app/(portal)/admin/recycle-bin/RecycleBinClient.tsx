@@ -6,6 +6,8 @@ import recycleBinService, {
   RecycleBinEntityType,
   RecycleBinItem,
 } from "@/services/recycleBin.service";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 const TYPE_LABELS: Record<RecycleBinEntityType, string> = {
   department: "Department",
@@ -24,6 +26,7 @@ export default function RecycleBinPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const pagination = useClientPagination(items);
 
   const loadItems = useCallback(async () => {
     try {
@@ -92,6 +95,7 @@ export default function RecycleBinPage() {
             value={filter}
             onChange={(e) => {
               setLoading(true);
+              pagination.resetPage();
               setFilter(e.target.value as RecycleBinEntityType | "");
             }}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
@@ -130,7 +134,7 @@ export default function RecycleBinPage() {
               Recycle bin is empty.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr>
@@ -142,7 +146,7 @@ export default function RecycleBinPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {items.map((item) => (
+                  {pagination.data.map((item) => (
                     <tr key={`${item.type}-${item.id}`} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-medium text-slate-900">{item.name}</td>
                       <td className="px-4 py-3">
@@ -179,6 +183,15 @@ export default function RecycleBinPage() {
                 </tbody>
               </table>
             </div>
+          )}
+          {!loading && (
+            <PaginationControls
+              page={pagination.page}
+              pageSize={pagination.pageSize}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+              onPageSizeChange={pagination.setPageSize}
+            />
           )}
         </div>
       </div>

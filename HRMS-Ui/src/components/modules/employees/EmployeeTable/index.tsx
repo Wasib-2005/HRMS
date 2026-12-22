@@ -27,7 +27,7 @@ import {
   LuCopy,
 } from "react-icons/lu";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
 import { passwordMeetsPolicy } from "@/lib/passwordPolicy";
 
 import { getEmployeeColumns } from "./EmployeeRow";
@@ -63,17 +63,19 @@ export default function EmployeeTable() {
       dept_id: selectedDept !== "all" ? selectedDept : undefined,
       shiftId: selectedShift !== "all" ? selectedShift : undefined,
     });
-    return response.data || [];
+    return response;
   }, [appliedSearchQuery, selectedDept, selectedRole, selectedShift, selectedStatus]);
   const {
     data: employees,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload: loadEmployees,
-    loadMore,
-  } = useInfiniteData(fetchEmployeePage);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchEmployeePage);
 
   // Modals
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
@@ -544,11 +546,13 @@ export default function EmployeeTable() {
         data={employees}
         isLoading={loading}
         emptyMessage={t("No employees found matching the selected criteria.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={loadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={loadError}
+        onRetry={loadEmployees}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
 
       <EmployeeForm

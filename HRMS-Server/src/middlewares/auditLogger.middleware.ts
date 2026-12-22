@@ -7,6 +7,70 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 const EXCLUDED_PREFIXES = ['/api/auth', '/api/health']
 
+const getString = (value: unknown) =>
+  typeof value === 'string' && value.length <= 100 ? value : undefined
+
+const getAssignmentDetails = (
+  method: string,
+  segments: string[],
+  body: Record<string, unknown> | undefined
+) => {
+  if (!body) return undefined
+
+  if (segments[0] === 'assets' && segments[1] === 'assign' && method === 'POST') {
+    return {
+      type: 'asset',
+      itemId: getString(body.asset),
+      employeeId: getString(body.user)
+    }
+  }
+
+  if (
+    segments[0] === 'department-assign' &&
+    segments[1] === 'transfer' &&
+    method === 'POST'
+  ) {
+    return {
+      type: 'department',
+      employeeId: getString(body.userId) || getString(body.user),
+      fromId: getString(body.fromDeptId),
+      toId: getString(body.toDeptId) || getString(body.newDeptId)
+    }
+  }
+
+  if (segments[0] === 'department-assign' && method === 'POST') {
+    return {
+      type: 'department',
+      itemId: getString(body.dept_id),
+      employeeId: getString(body.userId) || getString(body.user)
+    }
+  }
+
+  if (
+    segments[0] === 'employees' &&
+    /^[a-f\d]{24}$/i.test(segments[1] || '') &&
+    ['PUT', 'PATCH'].includes(method)
+  ) {
+    if (getString(body.shiftId)) {
+      return {
+        type: 'shift',
+        itemId: getString(body.shiftId),
+        employeeId: segments[1]
+      }
+    }
+
+    if (getString(body.role)) {
+      return {
+        type: 'role',
+        itemId: getString(body.role),
+        employeeId: segments[1]
+      }
+    }
+  }
+
+  return undefined
+}
+
 export const auditLoggerMiddleware = (
   req: Request,
   res: Response,
@@ -32,6 +96,9 @@ export const auditLoggerMiddleware = (
     const segments = url.replace(/^\/api\/?/, '').split('/').filter(Boolean)
     const targetResource = segments[0] || 'unknown'
     const targetId = segments.length > 1 ? segments[1] : undefined
+    const assignment = denied
+      ? undefined
+      : getAssignmentDetails(req.method, segments, req.body)
 
     AuditLog.create({
       actorId: req.userId || undefined,
@@ -46,7 +113,8 @@ export const auditLoggerMiddleware = (
         method: req.method,
         path: url,
         statusCode: res.statusCode,
-        outcome: denied ? 'denied' : 'success'
+        outcome: denied ? 'denied' : 'success',
+        ...(assignment ? { assignment } : {})
       },
       ipAddress: req.ip || req.socket.remoteAddress || ''
     }).catch(() => {

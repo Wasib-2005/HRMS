@@ -16,6 +16,8 @@ import { attendanceService, AttendanceRosterRecord } from "@/services/attendance
 import type { AttendanceDevice } from "@/types/attendance.types";
 import { useLanguage } from "@/context/LanguageContext";
 import { useLocationSearch } from "@/hooks/useLocationSearch";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 function formatTime(value: string | null, locale?: string) {
   if (!value) return "—";
@@ -82,6 +84,7 @@ export default function HRAttendanceView() {
         .some((value) => value.toLowerCase().includes(query))
     );
   }, [roster, search]);
+  const rosterPagination = useClientPagination(filteredRoster);
 
   const presentCount = roster.filter((record) => Boolean(record.checkIn) && record.status !== "on_leave").length;
   const lateCount = roster.filter((record) => record.status === "late").length;
@@ -146,13 +149,16 @@ export default function HRAttendanceView() {
               type="search"
               placeholder={t("Search employees")}
               value={search}
-              onChange={(event) => setSearchOverride(event.target.value)}
+              onChange={(event) => {
+                rosterPagination.resetPage();
+                setSearchOverride(event.target.value);
+              }}
               className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-sky-500"
             />
           </label>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 overflow-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
               <tr>
@@ -167,7 +173,7 @@ export default function HRAttendanceView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRoster.map((record) => (
+              {rosterPagination.data.map((record) => (
                 <tr key={record.id} className="hover:bg-slate-50">
                   <td className="px-3 py-3">
                     <p className="font-semibold text-slate-900">{record.name}</p>
@@ -203,6 +209,14 @@ export default function HRAttendanceView() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          page={rosterPagination.page}
+          pageSize={rosterPagination.pageSize}
+          totalPages={rosterPagination.totalPages}
+          isLoading={isLoading}
+          onPageChange={rosterPagination.goToPage}
+          onPageSizeChange={rosterPagination.setPageSize}
+        />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">

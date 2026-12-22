@@ -10,7 +10,7 @@ import Badge from "@/components/ui/Badge";
 import Can from "@/components/guards/Can";
 import { FaPlus, FaLaptop } from "react-icons/fa6";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
 
 interface AssetTableProps {
   myAssetsOnly?: boolean;
@@ -32,12 +32,15 @@ export default function AssetTable({ myAssetsOnly = false }: AssetTableProps) {
         }
       }
       setAssignments(myAssignments);
-      return Array.from(assignedAssets.values()).slice((page - 1) * limit, page * limit);
+      return {
+        data: Array.from(assignedAssets.values()).slice((page - 1) * limit, page * limit),
+        pagination: { total: assignedAssets.size },
+      };
     }
 
     const [assetsResponse, countsResponse] = await Promise.all([
       assetService.getAll(page, limit),
-      page === 1 ? assetService.getAssignmentCounts() : Promise.resolve(null),
+      assetService.getAssignmentCounts(),
     ]);
     if (countsResponse?.data) {
       setAssignedQuantities(
@@ -46,17 +49,19 @@ export default function AssetTable({ myAssetsOnly = false }: AssetTableProps) {
         ),
       );
     }
-    return assetsResponse?.data || [];
+    return assetsResponse;
   }, [myAssetsOnly]);
   const {
     data: assets,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload: loadAssets,
-    loadMore,
-  } = useInfiniteData(fetchAssets);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchAssets);
 
   const getAssignedQty = (assetId: string) =>
     myAssetsOnly
@@ -265,13 +270,16 @@ export default function AssetTable({ myAssetsOnly = false }: AssetTableProps) {
       <DataTable
         columns={columns}
         data={assets}
+        tableMaxHeight={myAssetsOnly ? undefined : "42vh"}
         isLoading={loading}
         emptyMessage={t(myAssetsOnly ? "No assets are assigned to you." : "No assets found.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={loadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={loadError}
+        onRetry={loadAssets}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
 
       {!myAssetsOnly && (
@@ -363,17 +371,19 @@ function AssetAssignmentsSection({
   const { t } = useLanguage();
   const fetchAssignmentPage = useCallback(async (page: number, limit: number) => {
     const response = await assetService.getAssignments(page, limit);
-    return response.data || [];
+    return response;
   }, []);
   const {
     data: assignments,
     loading,
-    loadingMore,
-    hasMore,
     error: assignmentLoadError,
     reload: loadAssignments,
-    loadMore,
-  } = useInfiniteData(fetchAssignmentPage);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchAssignmentPage);
   const [employees, setEmployees] = useState<{ _id: string; name?: string; email?: string }[]>([]);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState("");
@@ -525,14 +535,22 @@ function AssetAssignmentsSection({
       <DataTable
         columns={assignColumns}
         data={assignments}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No asset assignments found.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={assignmentLoadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={assignmentLoadError}
+        onRetry={loadAssignments}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
+      {assignmentLoadError && (
+        <p role="alert" className="text-xs text-red-700">
+          {t(assignmentLoadError)}
+        </p>
+      )}
 
       {isAssignOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

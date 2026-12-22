@@ -16,24 +16,27 @@ import Badge from "@/components/ui/Badge";
 import Can from "@/components/guards/Can";
 import { FaPlus } from "react-icons/fa6";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import { useClientPagination } from "@/hooks/useClientPagination";
 
 export default function DepartmentTable() {
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : undefined;
   const fetchDepartments = useCallback(async (page: number, limit: number) => {
     const response = await departmentService.getAll(page, limit);
-    return response.data || [];
+    return response;
   }, []);
   const {
     data: departments,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload: loadData,
-    loadMore,
-  } = useInfiniteData(fetchDepartments);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchDepartments);
 
   const columns: Column<DepartmentInterface>[] = [
     {
@@ -174,13 +177,16 @@ export default function DepartmentTable() {
       <DataTable
         columns={columns}
         data={departments}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No departments found.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={loadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={loadError}
+        onRetry={loadData}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
 
       <DepartmentAssignmentsSection departments={departments} />
@@ -281,6 +287,7 @@ function DepartmentAssignmentsSection({
   const [selectedUser, setSelectedUser] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const pagination = useClientPagination(assignments);
 
   const loadAssignments = async () => {
     setLoading(true);
@@ -430,9 +437,15 @@ function DepartmentAssignmentsSection({
 
       <DataTable
         columns={assignColumns}
-        data={assignments}
+        data={pagination.data}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No department assignments found.")}
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        totalPages={pagination.totalPages}
+        onPageChange={pagination.goToPage}
+        onPageSizeChange={pagination.setPageSize}
       />
       {error && !isAssignOpen && <p role="alert" className="text-xs text-red-700">{t(error)}</p>}
 
