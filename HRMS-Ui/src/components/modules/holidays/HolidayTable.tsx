@@ -7,24 +7,26 @@ import DataTable, { Column } from "@/components/ui/DataTable";
 import Can from "@/components/guards/Can";
 import { FaPlus, FaCalendarDay } from "react-icons/fa6";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
 
 export default function HolidayTable() {
   const { t, language } = useLanguage();
   const locale = language === "bn" ? "bn-BD" : undefined;
   const fetchHolidays = useCallback(async (page: number, limit: number) => {
     const response = await holidayService.getAll(undefined, undefined, page, limit);
-    return response.data || [];
+    return response;
   }, []);
   const {
     data: holidays,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload: loadHolidays,
-    loadMore,
-  } = useInfiniteData(fetchHolidays);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchHolidays);
 
   const columns: Column<HolidayInterface>[] = [
     {
@@ -185,11 +187,13 @@ export default function HolidayTable() {
         data={holidays}
         isLoading={loading}
         emptyMessage={t("No holidays scheduled.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={loadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={loadError}
+        onRetry={loadHolidays}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
 
       {isModalOpen && (

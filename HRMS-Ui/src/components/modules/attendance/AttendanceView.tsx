@@ -7,6 +7,8 @@ import { attendanceService } from "@/services/attendance.service";
 import type { AttendanceRecord, IPunchLog, PunchType } from "@/types/attendance.types";
 import { useLanguage } from "@/context/LanguageContext";
 import { useLocationSearch } from "@/hooks/useLocationSearch";
+import { useClientPagination } from "@/hooks/useClientPagination";
+import PaginationControls from "@/components/ui/PaginationControls";
 import LiveAttendanceClock from "./LiveAttendanceClock";
 
 function formatTime(value?: string, locale?: string) {
@@ -84,6 +86,7 @@ export default function AttendanceView() {
   const visibleHistory = searchDate
     ? history.filter((record) => record.date === searchDate)
     : history;
+  const historyPagination = useClientPagination(visibleHistory);
 
   const punches = useMemo(() => getSortedPunches(todayRecord), [todayRecord]);
   const lastPunch = punches[punches.length - 1];
@@ -282,7 +285,7 @@ export default function AttendanceView() {
               {searchDate ? `${t("No attendance record found for")} ${searchDate}.` : t("No attendance records found.")}
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-100 text-xs text-slate-500">
                   <tr>
@@ -295,7 +298,7 @@ export default function AttendanceView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleHistory.map((record) => (
+                  {historyPagination.data.map((record) => (
                     <tr key={record._id || record.date} className="border-b border-slate-100">
                       <td className="py-3 pr-4 text-slate-800">{record.date}</td>
                       <td className="py-3 pr-4 text-slate-600">{formatTime(record.firstCheckIn, locale)}</td>
@@ -308,6 +311,15 @@ export default function AttendanceView() {
                 </tbody>
               </table>
             </div>
+          )}
+          {!isLoading && visibleHistory.length > 0 && (
+            <PaginationControls
+              page={historyPagination.page}
+              pageSize={historyPagination.pageSize}
+              totalPages={historyPagination.totalPages}
+              onPageChange={historyPagination.goToPage}
+              onPageSizeChange={historyPagination.setPageSize}
+            />
           )}
         </section>
       )}

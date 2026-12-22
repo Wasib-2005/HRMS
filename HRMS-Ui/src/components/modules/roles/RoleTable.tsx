@@ -13,7 +13,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { FaPlus, FaKey } from "react-icons/fa6";
 import { useLanguage } from "@/context/LanguageContext";
 import { PermissionKey } from "@/types/role.types";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import { useClientPagination } from "@/hooks/useClientPagination";
 
 const SYSTEM_ROLES = new Set(["admin", "hr", "employee"]);
 
@@ -31,17 +32,19 @@ export default function RoleTable() {
 
   const fetchRoles = useCallback(async (page: number, limit: number) => {
     const response = await roleService.getAll(page, limit);
-    return response.data || [];
+    return response;
   }, []);
   const {
     data: roles,
     loading,
-    loadingMore,
-    hasMore,
     error: rolesLoadError,
     reload: reloadRoles,
-    loadMore,
-  } = useInfiniteData(fetchRoles);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchRoles);
 
   const loadRolePermissions = async () => {
     setLoadError("");
@@ -297,13 +300,16 @@ export default function RoleTable() {
       <DataTable
         columns={columns}
         data={roles}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No roles found.")}
-        hasMore={hasMore}
-        isLoadingMore={loadingMore}
-        loadMoreError={rolesLoadError}
-        onLoadMore={loadMore}
-        onRetryLoadMore={loadMore}
+        page={page}
+        pageSize={pageSize}
+        totalPages={displayTotalPages}
+        paginationError={rolesLoadError}
+        onRetry={reloadRoles}
+        onPageChange={goToPage}
+        onPageSizeChange={setPageSize}
       />
       <RoleAssignmentsSection roles={roles} />
 
@@ -447,6 +453,7 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
   const [selectedRole, setSelectedRole] = useState("employee");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const pagination = useClientPagination(employees);
 
   const loadEmployees = async () => {
     setLoading(true);
@@ -590,9 +597,15 @@ function RoleAssignmentsSection({ roles }: { roles: RoleInterface[] }) {
 
       <DataTable
         columns={columns}
-        data={employees}
+        data={pagination.data}
+        tableMaxHeight="42vh"
         isLoading={loading}
         emptyMessage={t("No employees found.")}
+        page={pagination.page}
+        pageSize={pagination.pageSize}
+        totalPages={pagination.totalPages}
+        onPageChange={pagination.goToPage}
+        onPageSizeChange={pagination.setPageSize}
       />
 
       {isAssignOpen && (

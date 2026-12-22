@@ -4,7 +4,8 @@ import React, { useCallback, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import resignationService, { ResignationRecord } from "@/services/resignation.service";
 import { useLanguage } from "@/context/LanguageContext";
-import { INFINITE_PAGE_SIZE, useInfiniteData } from "@/hooks/useInfiniteData";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 export default function ResignationPage() {
   const { t, language } = useLanguage();
@@ -18,17 +19,19 @@ export default function ResignationPage() {
 
   const fetchRecordPage = useCallback(async (page: number, limit: number) => {
     const response = await resignationService.getMy(page, limit);
-    return response.data ?? [];
+    return response;
   }, []);
   const {
     data: records,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
     reload,
-    loadMore,
-  } = useInfiniteData<ResignationRecord>(fetchRecordPage);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData<ResignationRecord>(fetchRecordPage);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,18 +207,16 @@ export default function ResignationPage() {
               ))}
             </div>
           )}
-          {hasMore && !loading && (
-            <div className="text-center">
-              <button
-                type="button"
-                disabled={loadingMore}
-                onClick={() => void loadMore()}
-                className="text-sm font-medium text-sky-700 disabled:opacity-50"
-              >
-                {loadingMore ? t("Loading...") : t(`Load ${INFINITE_PAGE_SIZE} more`)}
-              </button>
-            </div>
-          )}
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            totalPages={displayTotalPages}
+            isLoading={loading}
+            hasError={Boolean(loadError)}
+            onRetry={reload}
+            onPageChange={goToPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       </div>
     </>

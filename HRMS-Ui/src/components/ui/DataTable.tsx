@@ -2,7 +2,7 @@
 
 import { ReactNode } from "react";
 import { useLanguage } from "@/context/LanguageContext";
-import InfiniteScrollTrigger from "@/components/ui/InfiniteScrollTrigger";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 export interface Column<T> {
   header: string;
@@ -16,11 +16,14 @@ interface DataTableProps<T> {
   data: T[];
   isLoading?: boolean;
   emptyMessage?: string;
-  hasMore?: boolean;
-  isLoadingMore?: boolean;
-  loadMoreError?: string;
-  onLoadMore?: () => void;
-  onRetryLoadMore?: () => void;
+  tableMaxHeight?: string;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
+  paginationError?: string;
+  onRetry?: () => void;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
 }
 
 export default function DataTable<T extends { _id?: string; id?: string }>({
@@ -28,11 +31,14 @@ export default function DataTable<T extends { _id?: string; id?: string }>({
   data,
   isLoading = false,
   emptyMessage = "No records found.",
-  hasMore = false,
-  isLoadingMore = false,
-  loadMoreError,
-  onLoadMore,
-  onRetryLoadMore,
+  tableMaxHeight,
+  page,
+  pageSize,
+  totalPages,
+  paginationError,
+  onRetry,
+  onPageChange,
+  onPageSizeChange,
 }: DataTableProps<T>) {
   const { t } = useLanguage();
   if (isLoading) {
@@ -46,9 +52,12 @@ export default function DataTable<T extends { _id?: string; id?: string }>({
   return (
     <div className="w-full">
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-auto"
+          style={tableMaxHeight ? { maxHeight: tableMaxHeight } : undefined}
+        >
           <table className="w-full text-left text-sm text-slate-700">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
               <tr>
                 {columns.map((col, idx) => (
                   <th key={idx} className={`px-6 py-3.5 font-semibold ${col.className || ""}`}>
@@ -92,13 +101,20 @@ export default function DataTable<T extends { _id?: string; id?: string }>({
           </table>
         </div>
       </div>
-      {onLoadMore && (
-        <InfiniteScrollTrigger
-          hasMore={hasMore}
-          loading={isLoadingMore}
-          error={loadMoreError}
-          onLoadMore={onLoadMore}
-          onRetry={onRetryLoadMore}
+      {page !== undefined &&
+        pageSize !== undefined &&
+        totalPages !== undefined &&
+        onPageChange &&
+        onPageSizeChange && (
+        <PaginationControls
+          page={page}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          isLoading={isLoading}
+          hasError={Boolean(paginationError)}
+          onRetry={onRetry}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
         />
       )}
     </div>

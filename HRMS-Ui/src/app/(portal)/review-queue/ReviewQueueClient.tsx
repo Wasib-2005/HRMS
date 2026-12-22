@@ -16,8 +16,8 @@ import reviewQueueService, {
 } from "@/services/reviewQueue.service";
 import apiClient from "@/services/api.client";
 import { useLanguage } from "@/context/LanguageContext";
-import { useInfiniteData } from "@/hooks/useInfiniteData";
-import InfiniteScrollTrigger from "@/components/ui/InfiniteScrollTrigger";
+import { usePaginatedData } from "@/hooks/usePaginatedData";
+import PaginationControls from "@/components/ui/PaginationControls";
 
 const subscribeToNotificationPermission = (onChange: () => void) => {
   if (typeof window === "undefined") return () => {};
@@ -69,17 +69,19 @@ export default function ReviewQueuePage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const fetchReviewPage = useCallback(async (page: number, limit: number) => {
     const response = await reviewQueueService.getAll(filter || undefined, page, limit);
-    return response.data || [];
+    return response;
   }, [filter]);
   const {
     data: items,
     setData: setItems,
     loading,
-    loadingMore,
-    hasMore,
     error: loadError,
-    loadMore,
-  } = useInfiniteData(fetchReviewPage);
+    page,
+    pageSize,
+    displayTotalPages,
+    goToPage,
+    setPageSize,
+  } = usePaginatedData(fetchReviewPage);
 
   const visibleItems = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -307,9 +309,7 @@ export default function ReviewQueuePage() {
             <div className="p-8 text-center text-sm text-slate-500">
               {items.length === 0
                 ? t("No pending items to review.")
-                : hasMore
-                  ? t("No loaded requests match your search. Load more to continue searching.")
-                  : t("No requests match your search.")}
+                : t("No requests on this page match your search.")}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -395,13 +395,15 @@ export default function ReviewQueuePage() {
             </div>
           )}
         </div>
-        <InfiniteScrollTrigger
-          hasMore={hasMore && !loading}
-          loading={loadingMore}
-          error={loadError}
-          autoLoadMore={!searchQuery.trim()}
-          onLoadMore={loadMore}
-          onRetry={loadMore}
+        <PaginationControls
+          page={page}
+          pageSize={pageSize}
+          totalPages={displayTotalPages}
+          isLoading={loading}
+          hasError={Boolean(loadError)}
+          onRetry={() => goToPage(page)}
+          onPageChange={goToPage}
+          onPageSizeChange={setPageSize}
         />
       </div>
     </>
